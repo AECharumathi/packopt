@@ -1,0 +1,98 @@
+[
+  {
+    "name": "XS mailer",
+    "l": 15,
+    "w": 10,
+    "h": 5,
+    "cost": 0.25,
+    "max_weight": 2
+  },
+  {
+    "name": "S mailer",
+    "l": 22,
+    "w": 16,
+    "h": 6,
+    "cost": 0.32,
+    "max_weight": 3
+  },
+  {
+    "name": "Book box",
+    "l": 32,
+    "w": 23,
+    "h": 8,
+    "cost": 0.45,
+    "max_weight": 5
+  },
+  {
+    "name": "Small cube",
+    "l": 20,
+    "w": 20,
+    "h": 20,
+    "cost": 0.55,
+    "max_weight": 10
+  },
+  {
+    "name": "Shoe box",
+    "l": 35,
+    "w": 25,
+    "h": 13,
+    "cost": 0.6,
+    "max_weight": 10
+  },
+  {
+    "name": "Medium flat",
+    "l": 40,
+    "w": 30,
+    "h": 10,
+    "cost": 0.65,
+    "max_weight": 12
+  },
+  {
+    "name": "Medium",
+    "l": 40,
+    "w": 30,
+    "h": 20,
+    "cost": 0.85,
+    "max_weight": 18
+  },
+  {
+    "name": "Medium tall",
+    "l": 30,
+    "w": 30,
+    "h": 40,
+    "cost": 0.95,
+    "max_weight": 18
+  },
+  {
+    "name": "Large",
+    "l": 50,
+    "w": 40,
+    "h": 30,
+    "cost": 1.25,
+    "max_weight": 25
+  },
+  {
+    "name": "Large cube",
+    "l": 45,
+    "w": 45,
+    "h": 45,
+    "cost": 1.45,
+    "max_weight": 25
+  },
+  {
+    "name": "XL",
+    "l": 60,
+    "w": 40,
+    "h": 40,
+    "cost": 1.65,
+    "max_weight": 30
+  },
+  {
+    "name": "XXL",
+    "l": 80,
+    "w": 60,
+    "h": 50,
+    "cost": 2.4,
+    "max_weight": 30
+  }
+]

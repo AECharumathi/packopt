@@ -1,0 +1,16 @@
+[project]
+name = "packopt"
+version = "0.1.0"
+description = "Right-size shipping boxes: cut packaging cost, void fill and CO2e"
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.2"]
+
+[project.scripts]
+packopt-mcp = "packopt.server:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["packopt"]

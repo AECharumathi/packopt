@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PackOpt box optimizer</title>
+<meta name="claude:search" content="A packaging optimizer that packs a list of items into the smallest suitable shipping carton in 3D and compares box, void-fill and dimensional-weight shipping cost with corrugate use and CO2e. You enter item sizes, weights and quantities or pick products saved on a separate Products page, choose paper or bubble wrap per item or around the whole order, pick the box you use today, and see the packed box drawn isometrically with cushioning, step-by-step packing instructions and savings per order and per year. It looks like a kraft cardboard packing slip with stencil lettering. Also known as a box size calculator, carton right-sizing tool or 3D bin packing app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;800&family=Archivo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, practical, a warehouse bench
+   IDEA a kraft packing slip stapled to a carton: stencil lettering, red tape accent
+   PICTURE the recommended carton drawn isometric and open, items packed inside, dimensions on its edges
+   COLOUR kraft #c99a5e field, paper white panels, carton black ink, tape red #d6372b
+   TYPE Big Shoulders Stencil Display + Archivo
+   LAYOUT laptop: items + settings left 40%, carton picture and figures right; phone: title, picture, figures, inputs */
+:root{color-scheme:light dark;--bg:light-dark(#c99a5e,#1d1813);--paper:light-dark(#fffdf8,#2a231c);--ink:light-dark(#17140f,#f3ebdf);--mute:light-dark(#5d5246,#b9ab98);--line:light-dark(#d9cdbb,#4a3f33);--tape:light-dark(#d6372b,#ff6a5c);--kraft:light-dark(#c99a5e,#a77d47);--good:light-dark(#1f6b45,#6fd19b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Big Shoulders Stencil Display",Impact,sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.05}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;padding:20px max(4vw,16px) 12px}
+.top h1{font-size:clamp(34px,5vw,52px);margin:0}
+.top p{margin:0;max-width:56ch;color:light-dark(#2b2117,var(--mute))}
+.wrap{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:16px;padding:0 max(4vw,16px) 24px;max-width:1400px}
+.panel{background:var(--paper);border-radius:6px;padding:18px;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.panel h2{font-size:28px;margin:0 0 10px}
+.res{order:2}.inp{order:1}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.res{order:1}.inp{order:2}}
+</style>
+<style>
+.acct{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:999px;padding:6px 14px 6px 6px;font-size:14px;line-height:1.25;max-width:100%}
+.acct .av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--paper);font-weight:700}
+.acct.local .av{background:var(--line);color:var(--ink)}
+.acct small{display:block;color:var(--mute)}
+</style>
+<style>
+.nav{display:flex;gap:4px;padding:0 max(4vw,16px);margin:0 0 14px;flex-wrap:wrap}
+.nav a{color:var(--ink);text-decoration:none;font-weight:700;padding:10px 16px;border-radius:4px 4px 0 0;min-height:44px;display:inline-flex;align-items:center;gap:8px;border-bottom:3px solid transparent}
+.nav a[aria-current=page]{background:var(--paper);border-bottom-color:var(--tape)}
+.nav a:focus-visible{outline:2px solid var(--ink)}
+.nav .cnt{background:var(--ink);color:var(--paper);border-radius:999px;font-size:12px;padding:1px 8px}
+</style>
+<header class="top">
+  <h1>PackOpt box optimizer</h1>
+  <div class="acct local" id="acct" aria-live="polite"><span class="av" id="acctAv">?</span><span><b id="acctName">Checking sign-in…</b><small id="acctNote">Saved products load here</small></span></div>
+  <p>Packs your items in 3D, wrap and cushioning included, then picks the carton with the lowest landed cost or carbon: box, wrap, void fill and shipping on dimensional weight.</p>
+</header>
+<nav class="nav" aria-label="Pages"><a href="#optimize" id="navOpt">Optimizer</a><a href="#products" id="navProd">Products <span class="cnt" id="navCnt">0</span></a></nav>
+<div id="view-opt">
+
+<div class="wrap">
+<style>
+.res .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px}
+.res .head h2{font-size:clamp(30px,4vw,44px)}
+.tag{display:inline-block;background:var(--tape);color:#fff;font-weight:700;padding:2px 10px;border-radius:2px;font-size:14px;transform:rotate(-2deg)}
+.fig{position:relative;min-height:340px;height:clamp(300px,42vw,440px);background:linear-gradient(light-dark(#f4ede2,#231d17),light-dark(#fffdf8,#2a231c));border-radius:4px;margin:8px 0}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font:13px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--paper);stroke-width:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:12px 0}
+.kpi b{display:block;font-family:"Big Shoulders Stencil Display",Impact,sans-serif;font-size:clamp(28px,3.4vw,38px);line-height:1;white-space:nowrap}
+.kpi span{color:var(--mute);font-size:14px}
+.save{border:2px dashed var(--good);border-radius:6px;padding:12px 14px;margin:12px 0;display:grid;gap:6px}
+.save.bad{border-color:var(--tape)}
+.save strong{color:var(--good)}
+.save.bad strong{color:var(--tape)}
+.year{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:15px}
+.year input{width:7em}
+.year b{white-space:nowrap}
+.alts{display:grid;gap:4px;margin-top:6px}
+.alt{display:grid;grid-template-columns:minmax(7em,9em) minmax(0,1fr) 5.5em 4em;gap:10px;align-items:center;padding:6px 8px;border-radius:4px;border:0;background:none;text-align:left;cursor:pointer;min-height:44px}
+.alt:hover,.alt:focus-visible{background:color-mix(in srgb,var(--kraft) 18%,transparent);outline:none}
+.alt.on{background:color-mix(in srgb,var(--kraft) 30%,transparent)}
+.alt .bar{height:12px;background:var(--line);border-radius:2px;overflow:hidden}
+.alt .bar i{display:block;height:100%;background:var(--ink)}
+.alt.best .bar i{background:var(--tape)}
+.alt .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alt .f{color:var(--mute);font-size:14px;text-align:right;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{border:1px solid var(--line);background:none;border-radius:4px;padding:6px 12px;min-height:40px;cursor:pointer}
+.tabs button.on{background:var(--ink);color:var(--paper)}
+.note{font-size:14px;color:var(--mute)}
+.steps{margin:16px 0 4px;padding:14px 16px;background:color-mix(in srgb,var(--kraft) 14%,var(--paper));border-left:6px solid var(--tape);border-radius:4px}
+.stephead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.stephead h3{margin:0}
+.stephead .btn{min-height:40px;padding:4px 12px}
+.steps ol{margin:8px 0 0;padding-left:1.4em;display:grid;gap:4px}
+@media(max-width:600px){.alt{grid-template-columns:minmax(0,1fr) auto 3.5em;row-gap:4px}.alt .bar{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="panel res" aria-live="polite">
+  <div class="head"><h2 id="rTitle">Packing…</h2><span id="rTag"></span></div>
+  <div id="multiTabs" class="tabs"></div>
+  <div class="fig" id="fig"><svg id="iso" role="img" aria-label="Isometric view of the packed carton"></svg></div>
+  <div class="legend" id="legend"></div>
+  <div class="kpis" id="kpis"></div>
+  <div id="saveBox"></div>
+  <div class="steps" id="stepsWrap">
+    <div class="stephead"><h3>Packing instructions</h3><button class="btn ghost" id="copySteps" type="button">Copy</button></div>
+    <ol id="steps"></ol>
+  </div>
+  <h3 style="margin:18px 0 0">All cartons that fit <span class="note">· total cost per parcel, fill %</span></h3>
+  <div class="alts" id="alts"></div>
+  <p class="note" id="foot"></p>
+</section>
+
+<style>
+.inp{display:grid;gap:16px;align-content:start}
+table{border-collapse:collapse;width:100%}
+th{font-size:13px;color:var(--mute);font-weight:500;text-align:left;padding:4px}
+td{padding:3px 4px;border-top:1px solid var(--line);vertical-align:middle}
+td input[type=number]{width:100%;min-width:3.2em;padding:6px 4px;border:1px solid var(--line);border-radius:3px;background:transparent;text-align:right}
+td input[type=text]{width:100%;min-width:6em;padding:6px;border:1px solid var(--line);border-radius:3px;background:transparent}
+tr.sub td{border-top:0;padding-top:0;padding-bottom:8px}
+.pick{display:grid;gap:3px;font-size:14px;color:var(--mute);flex:1 1 16em}
+.pick select{padding:8px;border:1px solid var(--line);border-radius:4px;background:transparent;width:100%}
+.mini{border:1px solid var(--line);background:none;border-radius:4px;padding:6px 10px;min-height:36px;cursor:pointer;font-size:14px}
+.mini.done{color:var(--good);border-color:transparent}
+.protect{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.protect h3{margin:0 0 8px;font-size:17px}
+.lib{display:grid;gap:2px}
+.libr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.libr b{display:block}
+.libr span{color:var(--mute);font-size:14px}
+.opts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
+.chk{display:inline-flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--tape)}
+.wraps{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.wraps button{border:0;border-right:1px solid var(--line);background:none;padding:6px 10px;min-height:36px;cursor:pointer;font-size:14px}
+.wraps button:last-child{border-right:0}
+.wraps button.on{background:var(--ink);color:var(--paper)}
+td input[type=checkbox]{width:20px;height:20px;accent-color:var(--tape)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--tape);outline-offset:1px}
+.x{border:0;background:none;cursor:pointer;width:36px;height:36px;font-size:20px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.btn{border:2px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:4px;padding:8px 14px;min-height:44px;cursor:pointer;font-weight:700}
+.btn.ghost{background:none;color:var(--ink)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:10px 14px}
+.grid2 label{display:grid;gap:3px;font-size:14px;color:var(--mute)}
+.grid2 input,.grid2 select{padding:8px;border:1px solid var(--line);border-radius:3px;background:transparent;width:100%}
+.seg{display:inline-flex;border:2px solid var(--ink);border-radius:4px;overflow:hidden}
+.seg button{border:0;background:none;padding:6px 12px;min-height:40px;cursor:pointer}
+.seg button.on{background:var(--ink);color:var(--paper)}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+.scroll{overflow-x:auto}
+.sample{font-size:13px;color:var(--mute);margin:6px 0 0}
+</style>
+<div class="inp">
+  <section class="panel">
+    <h2>Items in the order</h2>
+    <div class="row" style="margin:0 0 8px;justify-content:space-between">
+      <div class="seg" id="unitSeg"><button data-u="metric" class="on">cm · kg</button><button data-u="imperial">in · lb</button></div>
+      <select id="preset" aria-label="Load an example order" style="padding:8px;border:1px solid var(--line);border-radius:4px;background:transparent">
+        <option value="">Load example…</option>
+        <option value="0">Phone accessories</option>
+        <option value="1">Two mugs and tea</option>
+        <option value="2">Apparel bundle</option>
+        <option value="3">Home office (multi-box)</option>
+      </select>
+    </div>
+    <div class="row" style="margin:0 0 8px">
+      <label class="pick"><span>Add a saved product</span>
+        <select id="addSaved"><option value="">No saved products yet</option></select></label>
+    </div>
+    <datalist id="prodlist"></datalist>
+    <div class="scroll"><table>
+      <thead><tr><th>Item</th><th id="hL">L cm</th><th id="hW">W cm</th><th id="hH">H cm</th><th id="hKg">kg</th><th>Qty</th><th></th></tr></thead>
+      <tbody id="items"></tbody>
+    </table></div>
+    <div class="row"><button class="btn ghost" id="addItem">+ Add item</button></div>
+    <p class="sample">Opens with an example order; edit or replace it with yours. Type a saved product's name or SKU to fill in its details, or add new products on the <a href="#products">Products page</a>.</p>
+    <div class="protect">
+      <h3>Protective wrapping</h3>
+      <div class="seg" id="wrapMode" role="radiogroup" aria-label="Wrapping mode"><button type="button" data-m="each" role="radio">Wrap each item</button><button type="button" data-m="all" role="radio">Wrap all together</button></div>
+      <div id="bundleOpts" class="opts" style="margin-top:8px"></div>
+      <p class="note" id="wrapHint"></p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Your setup</h2>
+    <div class="grid2">
+      <label>Box you use today<select id="current"></select></label>
+      <label>Optimise for<select id="objective"><option value="cost">Lowest total cost</option><option value="co2">Lowest CO2e</option><option value="balanced">Balanced</option></select></label>
+      <label><span>Side gap (<span class="uL">cm</span>)</span><input id="padding" type="number" step="0.5" min="0"></label>
+      <label><span>Top &amp; bottom cushion (<span class="uL">cm</span>)</span><input id="cushion" type="number" step="0.5" min="0"></label>
+      <label>Shipping distance (km)<input id="distance_km" type="number" step="50" min="0"></label>
+    </div>
+    <details style="margin-top:12px"><summary>Rates and emission factors</summary>
+      <div class="grid2" style="margin-top:8px">
+        <label>Parcel base rate<input id="ship_base" type="number" step="0.1"></label>
+        <label>Rate per billable kg<input id="ship_per_kg" type="number" step="0.05"></label>
+        <label>DIM divisor (cm³/kg)<input id="dim_divisor" type="number" step="100"></label>
+        <label>Void fill cost per litre<input id="void_fill_per_litre" type="number" step="0.005"></label>
+        <label>Board grammage (g/m²)<input id="board_gsm" type="number" step="10"></label>
+        <label>kg CO2e per kg board<input id="co2_per_kg_board" type="number" step="0.05"></label>
+        <label>kg CO2e per kg·km<input id="co2_per_kg_km" type="number" step="0.00001"></label>
+        <label>Min. base support (0–1)<input id="min_support" type="number" step="0.05" min="0" max="1"></label>
+        <label><span>Paper wrap thickness (<span class="uL">cm</span>)</span><input id="wp-paper-t" type="number" step="0.1" min="0"></label>
+        <label>Paper wrap cost per m²<input id="wp-paper-cost" type="number" step="0.01" min="0"></label>
+        <label><span>Bubble layer thickness (<span class="uL">cm</span>)</span><input id="wp-bubble-t" type="number" step="0.1" min="0"></label>
+        <label>Bubble wrap cost per m²<input id="wp-bubble-cost" type="number" step="0.01" min="0"></label>
+      </div>
+      <p class="note">Defaults: 5000 cm³/kg is the common carrier DIM divisor (139 in³/lb in the US is about the same). About 0.8 kg CO2e per kg corrugate and 0.11 kg per tonne·km for road parcels are typical published averages; replace them with your carrier's and supplier's figures. Wrap is counted as sheet area ≈ 1.3–1.4× the item's surface per layer; bubble film about 45 g/m² of LDPE at ~2.5 kg CO2e/kg, kraft paper about 80 g/m² at ~1.1 kg CO2e/kg.</p>
+    </details>
+  </section>
+
+  <section class="panel">
+    <details><summary>Carton catalog (<span id="nBoxes"></span> sizes, inner dimensions)</summary>
+      <div class="scroll" style="margin-top:8px"><table>
+        <thead><tr><th>Name</th><th class="uLh">L cm</th><th class="uLh">W cm</th><th class="uLh">H cm</th><th>Cost</th><th class="uKh">Max kg</th><th></th></tr></thead>
+        <tbody id="boxes"></tbody>
+      </table></div>
+      <div class="row"><button class="btn ghost" id="addBox">+ Add carton</button><button class="btn ghost" id="resetBoxes">Reset catalog</button></div>
+      <p class="note">Sample sizes and prices; enter your supplier's.</p>
+    </details>
+  </section>
+</div>
+</div>
+</div>
+
+<style>
+.pwrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;padding:0 max(4vw,16px) 32px;max-width:1400px}
+@media(max-width:860px){.pwrap{grid-template-columns:minmax(0,1fr)}}
+.pform .grid2{grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr))}
+.pform .full{grid-column:1/-1}
+.pform label.req>span::after{content:" *";color:var(--tape)}
+.pform input[aria-invalid=true]{border-color:var(--tape);outline:1px solid var(--tape)}
+.pform .opts{margin-top:14px}
+.msg{min-height:1.5em;margin:12px 0 0;font-size:15px}
+.msg.ok{color:var(--good)}.msg.err{color:var(--tape)}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.prow b{display:block}.prow span{color:var(--mute);font-size:14px}
+.prow .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.prow.editing{background:color-mix(in srgb,var(--kraft) 18%,transparent);border-radius:4px;padding-inline:8px}
+</style>
+<div id="view-products" hidden>
+<div class="pwrap">
+  <section class="panel pform">
+    <h2 id="pfTitle">Add a product</h2>
+    <p class="note" style="margin-top:0">Saved products can be picked by name or SKU when you build an order.</p>
+    <form id="pform" novalidate>
+      <div class="grid2">
+        <label class="full req"><span>Product name</span><input id="pf-name" type="text" autocomplete="off" required></label>
+        <label class="full"><span>SKU (optional)</span><input id="pf-sku" type="text" autocomplete="off"></label>
+        <label class="req"><span>Length (<span class="uL">cm</span>)</span><input id="pf-l" type="number" min="0.1" step="0.1" inputmode="decimal" required></label>
+        <label class="req"><span>Width (<span class="uL">cm</span>)</span><input id="pf-w" type="number" min="0.1" step="0.1" inputmode="decimal" required></label>
+        <label class="req"><span>Height (<span class="uL">cm</span>)</span><input id="pf-h" type="number" min="0.1" step="0.1" inputmode="decimal" required></label>
+        <label class="req"><span>Weight (<span class="uW">kg</span>)</span><input id="pf-weight" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+      </div>
+      <div class="opts">
+        <label class="chk"><input type="checkbox" id="pf-up"> Keep upright (this side up)</label>
+      </div>
+      <div class="opts"><span>Default wrap:</span>
+        <span class="wraps" role="radiogroup" aria-label="Default wrap" id="pf-wrap"></span>
+      </div>
+      <p class="msg" id="pfMsg" role="status"></p>
+      <div class="row">
+        <button class="btn" type="submit" id="pfSave">Save product</button>
+        <button class="btn ghost" type="button" id="pfCancel" hidden>Cancel editing</button>
+      </div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>Your products</h2>
+    <p class="note" id="libNote">Edit, remove or add any of them to the current order.</p>
+    <input type="search" id="libFilter" placeholder="Search by name or SKU" aria-label="Search products" style="width:100%;padding:8px;border:1px solid var(--line);border-radius:4px;background:transparent;margin:4px 0 6px" hidden>
+    <div class="lib" id="libList"></div>
+  </section>
+</div>
+</div>
+
+<script>
+{
+/* ------------------------------ engine (mirrors packopt/engine.py) ------------------------------ */
+const DEF = {padding_cm:1,cushion_cm:1,bundle_wrap:"none",wraps:{},wall_thickness_cm:.4,dim_divisor:5000,ship_base:5,ship_per_kg:1.2,void_fill_per_litre:.02,board_gsm:550,co2_per_kg_board:.8,co2_per_kg_km:.00011,distance_km:500,min_support:.6,objective:"cost"};
+const DEF_BOXES = [["XS mailer",15,10,5,.25,2],["S mailer",22,16,6,.32,3],["Book box",32,23,8,.45,5],["Small cube",20,20,20,.55,10],["Shoe box",35,25,13,.6,10],["Medium flat",40,30,10,.65,12],["Medium",40,30,20,.85,18],["Medium tall",30,30,40,.95,18],["Large",50,40,30,1.25,25],["Large cube",45,45,45,1.45,25],["XL",60,40,40,1.65,30],["XXL",80,60,50,2.4,30]].map(([name,l,w,h,cost,max_weight])=>({name,l,w,h,cost,max_weight}));
+const PRESETS = [
+  [{name:"Phone case",l:18,w:10,h:2,weight:.1,qty:3},{name:"Charger",l:10,w:6,h:4,weight:.2,qty:1,wrap:"paper"},{name:"USB-C cable",l:12,w:12,h:3,weight:.08,qty:2}],
+  [{name:"Mug",l:12,w:9,h:10,weight:.35,qty:2,up:true,wrap:"bubble2"},{name:"Tea tin",l:8,w:8,h:12,weight:.2,qty:1,up:true,wrap:"paper"}],
+  [{name:"Folded tee",l:30,w:22,h:2,weight:.2,qty:3},{name:"Hoodie",l:32,w:26,h:6,weight:.6,qty:1},{name:"Cap",l:20,w:18,h:12,weight:.1,qty:1}],
+  [{name:"Monitor",l:70,w:45,h:15,weight:6,qty:1,wrap:"bubble"},{name:"Laptop",l:38,w:27,h:4,weight:2.2,qty:2,wrap:"bubble"},{name:"Dumbbell",l:30,w:12,h:12,weight:10,qty:2}]
+];
+const WRAPS={none:{label:"No wrap",short:"",t:0,af:0,kg:0,cost:0,co2:0},
+  paper:{label:"Kraft paper wrap",short:"paper",t:.3,af:1.4,kg:.08,cost:.10,co2:1.1},
+  bubble:{label:"Bubble wrap, 1 layer",short:"bubble",t:.6,af:1.3,kg:.045,cost:.20,co2:2.5},
+  bubble2:{label:"Bubble wrap, 2 layers",short:"bubble ×2",t:1.2,af:2.8,kg:.045,cost:.20,co2:2.5}};
+function wrapsOf(s){const o=s.wraps||{},w={};for(const k in WRAPS)w[k]={...WRAPS[k],...(o[k]||{})};
+  if(o.bubble&&o.bubble.t!=null&&!(o.bubble2&&o.bubble2.t!=null))w.bubble2.t=2*w.bubble.t;
+  if(o.bubble&&o.bubble.cost!=null)w.bubble2.cost=w.bubble.cost;return w}
+const pads=s=>[s.padding_cm,s.cushion_cm];
+const EPS=1e-6;
+const vol=i=>i.l*i.w*i.h;
+function orients(it){
+  const a=[it.l,it.w,it.h], set=new Map();
+  const ps=it.up?[[0,1,2],[1,0,2]]:[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+  for(const p of ps){const o=[a[p[0]],a[p[1]],a[p[2]]];set.set(o.join(),o)}
+  return [...set.values()].sort((x,y)=>x[0]-y[0]||x[1]-y[1]||x[2]-y[2]);
+}
+const overlap=(r,x,y,z,l,w,h)=>x<r[0]+r[3]-EPS&&r[0]<x+l-EPS&&y<r[1]+r[4]-EPS&&r[1]<y+w-EPS&&z<r[2]+r[5]-EPS&&r[2]<z+h-EPS;
+const inside=(r,x,y,z)=>r[0]-EPS<x&&x<r[0]+r[3]-EPS&&r[1]-EPS<y&&y<r[1]+r[4]-EPS&&r[2]-EPS<z&&z<r[2]+r[5]-EPS;
+function support(raw,x,y,z,l,w){
+  if(z<EPS)return 1;let a=0;
+  for(const p of raw){if(Math.abs(p[2]+p[5]-z)<EPS){const ox=Math.min(x+l,p[0]+p[3])-Math.max(x,p[0]),oy=Math.min(y+w,p[1]+p[4])-Math.max(y,p[1]);if(ox>EPS&&oy>EPS)a+=ox*oy}}
+  return a/(l*w);
+}
+function packOnce(box,items,pad,minSup,partial){
+  const [ps,pt]=Array.isArray(pad)?pad:[pad,pad];
+  const L=box.l-2*ps,W=box.w-2*ps,H=box.h-2*pt;
+  if(Math.min(L,W,H)<=0)return{pl:[],un:items.slice(),wt:0};
+  const raw=[],pl=[],un=[];let pts=[[0,0,0]],wt=0,bx=0,by=0,bz=0;
+  for(let k=0;k<items.length;k++){
+    const it=items[k];let best=null;
+    if(wt+it.weight<=box.max_weight+EPS){
+      for(const [px,py,pz] of pts)for(const [l,w,h] of orients(it)){
+        if(px+l>L+EPS||py+w>W+EPS||pz+h>H+EPS)continue;
+        if(raw.some(r=>overlap(r,px,py,pz,l,w,h)))continue;
+        if(support(raw,px,py,pz,l,w)<minSup)continue;
+        const sc=[Math.max(bx,px+l)*Math.max(by,py+w)*Math.max(bz,pz+h),pz+h,pz,py,px];
+        if(!best||cmp(sc,best.sc)<0)best={sc,x:px,y:py,z:pz,l,w,h};
+      }
+    }
+    if(!best){un.push(it);if(!partial)return{pl,un:un.concat(items.slice(k+1)),wt};continue}
+    const {x,y,z,l,w,h}=best;
+    raw.push([x,y,z,l,w,h]);pl.push({item:it.name,base:it.base,x:x+ps,y:y+ps,z:z+pt,l,w,h,wrap:it.wrap||"none",wt:it.wt||0,core:it.core,wcost:it.wcost||0,wco2:it.wco2||0});
+    wt+=it.weight;bx=Math.max(bx,x+l);by=Math.max(by,y+w);bz=Math.max(bz,z+h);
+    pts=pts.filter(p=>!(p[0]===x&&p[1]===y&&p[2]===z));
+    pts.push([x+l,y,z],[x,y+w,z],[x,y,z+h]);
+    const seen=new Set();
+    pts=pts.filter(p=>{const key=p.join();if(seen.has(key)||raw.some(r=>inside(r,...p)))return false;seen.add(key);return true})
+           .sort((a,b)=>a[2]-b[2]||a[1]-b[1]||a[0]-b[0]);
+  }
+  return{pl,un,wt};
+}
+function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i]-1e-9)return -1;if(a[i]>b[i]+1e-9)return 1}return 0}
+const ORDERS=[i=>[vol(i),Math.max(i.l,i.w,i.h)],i=>[Math.max(i.l,i.w,i.h),vol(i)],i=>{const s=[i.l,i.w,i.h].sort((a,b)=>a-b);return[s[1]*s[2],vol(i)]}];
+function pack(box,items,pad,minSup,partial){
+  let best=null;
+  for(const key of ORDERS){
+    const ord=items.slice().sort((a,b)=>cmp(key(b),key(a)));
+    const r=packOnce(box,ord,pad,minSup,partial);
+    if(!r.un.length)return r;
+    const v=r.pl.reduce((s,p)=>s+p.l*p.w*p.h,0);
+    if(!best||v>best.v)best={v,r};
+  }
+  return best.r;
+}
+function evaluate(b,wt,iv,s,pl){
+  const wc=(pl||[]).reduce((a,p)=>a+p.wcost,0),wco=(pl||[]).reduce((a,p)=>a+p.wco2,0);
+  const t=s.wall_thickness_cm,oL=b.l+2*t,oW=b.w+2*t,oH=b.h+2*t;
+  const dim=oL*oW*oH/s.dim_divisor,bill=Math.max(wt,dim),voidL=Math.max(vol(b)-iv,0)/1000;
+  const board=((2*oL+2*oW+3.5)*(oH+oW))/1e4*s.board_gsm/1000;
+  const fill=voidL*s.void_fill_per_litre,ship=s.ship_base+s.ship_per_kg*bill;
+  const co2b=board*s.co2_per_kg_board,co2t=bill*s.distance_km*s.co2_per_kg_km;
+  return{box:b.name,inner:[b.l,b.w,b.h],fill_ratio:iv/vol(b),void_l:voidL,actual:wt,dim,bill,dimApplies:dim>wt,board,
+    cost:{box:b.cost,fill,wrap:wc,ship,total:b.cost+fill+wc+ship},co2:{pack:co2b,wrap:wco,ship:co2t,total:co2b+wco+co2t}};
+}
+const objective=(m,s,ref)=>s.objective==="co2"?m.co2.total:s.objective==="balanced"&&ref?m.cost.total/ref.cost.total+m.co2.total/ref.co2.total:m.cost.total;
+function expand(items,s){
+  const out=[],seen={},W=wrapsOf(s);
+  items.forEach((it,ix)=>{
+    const wp=W[it.wrap||"none"]||W.none,t=wp.t,area=2*(it.l*it.w+it.l*it.h+it.w*it.h)/1e4*wp.af,wkg=area*wp.kg;
+    for(let i=0;i<it.qty;i++){let nm=it.name+(it.qty>1?` #${i+1}`:"");seen[nm]=(seen[nm]||0)+1;if(seen[nm]>1)nm+=` (${seen[nm]})`;
+      out.push({...it,name:nm,base:ix,qty:1,l:it.l+2*t,w:it.w+2*t,h:it.h+2*t,weight:it.weight+wkg,wrap:it.wrap||"none",wt:t,core:[it.l,it.w,it.h],wcost:area*wp.cost,wco2:wkg*wp.co2})}});
+  return out;
+}
+const POSX=["left","centre","right"],POSY=["back","middle","front"];
+function pose(p){const [l,w,h]=p.core,ph=p.h-2*p.wt;if(Math.abs(ph-Math.min(l,w,h))<1e-6)return"lying flat";if(Math.abs(ph-h)<1e-6)return"upright";return"on its side"}
+function layerLines(pl,ox,oy,oz,L,W,fmtLen){
+  const zs=[...new Set(pl.map(p=>Math.round(p.z*10)/10))].sort((a,b)=>a-b);
+  return zs.map((z,i)=>{
+    const row=pl.filter(p=>Math.round(p.z*10)/10===z).sort((a,b)=>a.y-b.y||a.x-b.x).map(p=>{
+      const cx=(p.x-ox+p.l/2)/L,cy=(p.y-oy+p.w/2)/W;
+      return`${p.item} ${pose(p)} at ${POSY[Math.min(cy*3|0,2)]}-${POSX[Math.min(cx*3|0,2)]}`});
+    return`${i?`layer ${i+1} (${fmtLen(z-oz)} up)`:"bottom layer"}: ${row.join("; ")}`});
+}
+function instructions(box,pl,m,s,fmtLen,bundle){
+  const W=wrapsOf(s),out=[];
+  if(s.cushion_cm>0)out.push(`Lay a ${fmtLen(s.cushion_cm)} cushion layer on the bottom of the box.`);
+  const g=new Map();for(const p of pl)if(p.wrap!=="none"){const k=p.wrap+"|"+p.item.split(" #")[0];g.set(k,(g.get(k)||0)+1)}
+  for(const [k,n] of g){const [w,base]=k.split("|");out.push(`Wrap ${base}${n>1?" ×"+n:""} in ${W[w].label.toLowerCase()}.`)}
+  if(bundle){
+    const b=bundle,t=b.t,where=`${POSY[Math.min((b.y+b.w/2)/box.w*3|0,2)]}-${POSX[Math.min((b.x+b.l/2)/box.l*3|0,2)]}`;
+    const dimTxt=a=>a.map(v=>r1(toU(v))).join("×")+" "+uL();
+    if(b.side)out.push(`Stack the items into one compact block of about ${dimTxt(b.build)}.`);
+    else out.push(`Stack the items into one block (about ${dimTxt([b.l-2*t,b.w-2*t,b.h-2*t])}), ${layerLines(pl,b.x+t,b.y+t,b.z+t,b.l-2*t,b.w-2*t,fmtLen).join("; then ")}.`);
+    out.push(`Wrap the whole block in ${W[b.wrap].label.toLowerCase()}, then tape it closed.`);
+    out.push(`Set the wrapped bundle in the box, ${where}, ${b.side?"turned on its side":"this way up"}.`);
+  }else layerLines(pl,0,0,s.cushion_cm,box.l,box.w,fmtLen).forEach(x=>out.push(x[0].toUpperCase()+x.slice(1)+"."));
+  if(m.void_l>.05)out.push(`Keep the pieces together and fill the remaining gaps (about ${Math.round(m.void_l)} L) with paper void fill so nothing can shift.`);
+  out.push(s.cushion_cm>0?`Add a ${fmtLen(s.cushion_cm)} cushion on top, then close and tape.`:"Close and tape.");
+  return out;
+}
+function makeBundle(flat,s){
+  const W=wrapsOf(s),wp=W[s.bundle_wrap]||W.none;
+  const r=pack({name:"probe",l:1000,w:1000,h:1000,cost:0,max_weight:1e9},flat,0,s.min_support,false);
+  let pl=r.pl,d=[Math.max(...pl.map(p=>p.x+p.l)),Math.max(...pl.map(p=>p.y+p.w)),Math.max(...pl.map(p=>p.z+p.h))];
+  const up=flat.some(i=>i.up);
+  if(!up){const o=[0,1,2].sort((a,b)=>d[b]-d[a]);pl=pl.map(q=>{const P=[q.x,q.y,q.z],S=[q.l,q.w,q.h];return{...q,x:P[o[0]],y:P[o[1]],z:P[o[2]],l:S[o[0]],w:S[o[1]],h:S[o[2]]}});d=o.map(a=>d[a])}
+  const t=wp.t,area=2*(d[0]*d[1]+d[0]*d[2]+d[1]*d[2])/1e4*wp.af,wkg=area*wp.kg;
+  const info={wrap:s.bundle_wrap,t,core:d,cost:area*wp.cost,co2:wkg*wp.co2};
+  const unit={name:"Bundle",base:-1,l:d[0]+2*t,w:d[1]+2*t,h:d[2]+2*t,weight:r.wt+wkg,qty:1,up,wrap:s.bundle_wrap,wt:t,core:d,
+    wcost:info.cost+flat.reduce((a,i)=>a+i.wcost,0),wco2:info.co2+flat.reduce((a,i)=>a+i.wco2,0)};
+  return{unit,inner:pl,info};
+}
+const PERMS=[[0,1,2],[1,0,2],[0,2,1],[1,2,0],[2,0,1],[2,1,0]];
+function unbundle(c,B){
+  const p=c.pl[0],{t,core,wrap}=B.info,dm=[p.l,p.w,p.h];
+  const perm=PERMS.find(pr=>pr.every((a,i)=>Math.abs(core[a]+2*t-dm[i])<1e-6))||[0,1,2];
+  const pl=B.inner.map(q=>{const P=[q.x,q.y,q.z],S=[q.l,q.w,q.h];return{...q,x:p.x+t+P[perm[0]],y:p.y+t+P[perm[1]],z:p.z+t+P[perm[2]],l:S[perm[0]],w:S[perm[1]],h:S[perm[2]]}});
+  return{...c,pl,bundle:{x:p.x,y:p.y,z:p.z,l:p.l,w:p.w,h:p.h,wrap,t,side:perm[2]!==2,build:core}};
+}
+function customCost(l,w,h,boxes){const A=b=>2*(b.l*b.w+b.l*b.h+b.w*b.h);const rate=boxes.reduce((s,b)=>s+b.cost/A(b),0)/boxes.length;return rate*2*(l*w+l*h+w*h)*1.15}
+function optimize(items,boxes,s,currentName){
+  const pieces=expand(items,s);let flat=pieces,B=null;
+  if(s.bundle_wrap&&s.bundle_wrap!=="none"&&pieces.length){B=makeBundle(pieces,s);flat=[B.unit]}
+  const fin=c=>B&&c.pl.length?unbundle(c,B):c;
+  const iv=flat.reduce((a,i)=>a+vol(i),0),tw=flat.reduce((a,i)=>a+i.weight,0);
+  const cands=[];
+  for(const b of boxes){
+    if(vol(b)<iv||tw>b.max_weight)continue;
+    const r=pack(b,flat,pads(s),s.min_support,false);
+    if(r.un.length)continue;
+    cands.push(fin({box:b,pl:r.pl,m:evaluate(b,r.wt,iv,s,r.pl)}));
+  }
+  let custom=null;
+  if(flat.length){
+    const probe={name:"probe",l:1000,w:1000,h:1000,cost:0,max_weight:1e9};
+    const r=pack(probe,flat,0,s.min_support,false);
+    if(!r.un.length){
+      const [ps,pt]=pads(s),d=[Math.max(...r.pl.map(p=>p.x+p.l))+2*ps,Math.max(...r.pl.map(p=>p.y+p.w))+2*ps,Math.max(...r.pl.map(p=>p.z+p.h))+2*pt].map(v=>Math.round(v*10)/10);
+      const cb={name:"Custom size",l:d[0],w:d[1],h:d[2],cost:customCost(...d,boxes),max_weight:1e9,custom:true};
+      const cpl=r.pl.map(p=>({...p,x:p.x+ps,y:p.y+ps,z:p.z+pt}));
+      custom=fin({box:cb,pl:cpl,m:evaluate(cb,r.wt,iv,s,cpl)});
+    }
+  }
+  const ref=cands[0]?.m||custom?.m;
+  cands.sort((a,b)=>objective(a.m,s,ref)-objective(b.m,s,ref));
+  let multi=null,bundleNote="";
+  if(!cands.length&&flat.length){
+    if(B){bundleNote="The wrapped bundle is bigger than every carton, so the items are split across cartons without the bundle wrap.";s={...s,bundle_wrap:"none"}}
+    let rem=pieces.slice();multi=[];let guard=0;
+    while(rem.length&&guard++<50){
+      let best=null;
+      for(const b of boxes){
+        const r=pack(b,rem,pads(s),s.min_support,true);
+        if(!r.pl.length)continue;
+        const names=new Set(r.pl.map(p=>p.item)),v=rem.filter(i=>names.has(i.name)).reduce((a,i)=>a+vol(i),0);
+        const m=evaluate(b,r.wt,v,s,r.pl);
+        const sc=r.un.length?objective(m,s)/v:-1e9+objective(m,s);
+        if(!best||sc<best.sc)best={sc,box:b,pl:r.pl,m,names};
+      }
+      if(!best){multi={error:rem.map(i=>i.name)};break}
+      multi.push(best);rem=rem.filter(i=>!best.names.has(i.name));
+    }
+  }
+  let current=null;
+  const cb=boxes.find(b=>b.name===currentName);
+  if(cb){const r=pack(cb,flat,pads(s),s.min_support,false);current=fin({box:cb,fits:!r.un.length,pl:r.un.length?[]:r.pl,m:evaluate(cb,r.wt,iv,s,r.pl)})}
+  return{flat:pieces,iv,tw,cands,custom,multi,current,bundleNote,bundled:!!B};
+}
+
+/* ------------------------------ state ------------------------------ */
+const KEY="packopt.v1";
+let st;
+try{st=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){st=null}
+if(!st||!Array.isArray(st.items))st={items:PRESETS[0].map(o=>({...o})),boxes:DEF_BOXES.map(b=>({...b})),s:{...DEF},current:"Medium",units:"metric",orders:2000};
+st.s={...DEF,...st.s};st.items.forEach(it=>{if(!it.wrap)it.wrap="none"});
+let view={kind:"best",idx:0};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const IN=2.54,LB=0.45359237;
+const imp=()=>st.units==="imperial";
+const toU=cm=>imp()?cm/IN:cm, fromU=v=>imp()?v*IN:v;
+const toW=kg=>imp()?kg/LB:kg, fromW=v=>imp()?v*LB:v;
+const uL=()=>imp()?"in":"cm", uW=()=>imp()?"lb":"kg";
+const r1=v=>Math.round(v*10)/10, r2=v=>Math.round(v*100)/100;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=v=>v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const COLORS=["#2f6f8f","#d6372b","#e9b949","#3f8a5a","#7a5ea8","#e07a3f","#4fa3b5","#8a6d4a"];
+const $=id=>document.getElementById(id);
+
+/* ------------------------------ inputs ------------------------------ */
+function renderItems(){
+  $("hL").textContent="L "+uL();$("hW").textContent="W "+uL();$("hH").textContent="H "+uL();$("hKg").textContent=uW();
+  document.querySelectorAll(".uL").forEach(e=>e.textContent=uL());
+  $("items").innerHTML=st.items.map((it,i)=>`<tr>
+    <td><input type="text" id="it-${i}-name" list="prodlist" autocomplete="off" value="${esc(it.name)}" aria-label="Item name" style="border-left:5px solid ${COLORS[i%COLORS.length]}"></td>
+    ${["l","w","h"].map(k=>`<td><input type="number" id="it-${i}-${k}" min="0.1" step="0.1" value="${r1(toU(it[k]))}" aria-label="${k.toUpperCase()}"></td>`).join("")}
+    <td><input type="number" id="it-${i}-weight" min="0" step="0.05" value="${r2(toW(it.weight))}" aria-label="Weight"></td>
+    <td><input type="number" id="it-${i}-qty" min="1" step="1" value="${it.qty}" aria-label="Quantity"></td>
+    <td><button class="x" data-del="${i}" aria-label="Remove item">×</button></td></tr>
+    <tr class="sub"><td colspan="7"><div class="opts">
+      <label class="chk"><input type="checkbox" id="it-${i}-up" ${it.up?"checked":""}> Keep upright</label>
+      <button type="button" class="mini" data-save="${i}">Save product</button>
+      <span class="wraps" role="radiogroup" aria-label="Protective wrap for ${esc(it.name)}">${[["none","No wrap"],["paper","Paper"],["bubble","Bubble"],["bubble2","Bubble ×2"]].map(([v,t])=>`<button type="button" role="radio" aria-checked="${(it.wrap||"none")===v}" data-wrap="${i}" data-v="${v}" class="${(it.wrap||"none")===v?"on":""}">${t}</button>`).join("")}</span>
+    </div></td></tr>`).join("");
+  refreshSaveBtns();
+}
+function renderBoxes(){
+  document.querySelectorAll(".uLh").forEach((e,i)=>e.textContent="LWH"[i]+" "+uL());
+  document.querySelector(".uKh").textContent="Max "+uW();
+  $("nBoxes").textContent=st.boxes.length;
+  $("boxes").innerHTML=st.boxes.map((b,i)=>`<tr>
+    <td><input type="text" id="bx-${i}-name" value="${esc(b.name)}" aria-label="Carton name"></td>
+    ${["l","w","h"].map(k=>`<td><input type="number" id="bx-${i}-${k}" min="1" step="0.5" value="${r1(toU(b[k]))}"></td>`).join("")}
+    <td><input type="number" id="bx-${i}-cost" min="0" step="0.05" value="${b.cost}"></td>
+    <td><input type="number" id="bx-${i}-max_weight" min="0" step="1" value="${r1(toW(b.max_weight))}"></td>
+    <td><button class="x" data-delbox="${i}" aria-label="Remove carton">×</button></td></tr>`).join("");
+  const cur=$("current");
+  cur.innerHTML=`<option value="">— none —</option>`+st.boxes.map(b=>`<option${b.name===st.current?" selected":""}>${esc(b.name)}</option>`).join("");
+}
+function renderSettings(){
+  for(const k of ["ship_base","ship_per_kg","dim_divisor","void_fill_per_litre","board_gsm","co2_per_kg_board","co2_per_kg_km","min_support","distance_km"])$(k).value=st.s[k];
+  $("padding").value=r1(toU(st.s.padding_cm));$("cushion").value=r1(toU(st.s.cushion_cm));
+  const W=wrapsOf(st.s);$("wp-paper-t").value=r1(toU(W.paper.t));$("wp-paper-cost").value=W.paper.cost;$("wp-bubble-t").value=r1(toU(W.bubble.t));$("wp-bubble-cost").value=W.bubble.cost;$("objective").value=st.s.objective;
+  document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("on",b.dataset.u===st.units));
+}
+
+/* ------------------------------ isometric drawing ------------------------------ */
+const svg=$("iso");
+let shown=null;
+function draw(){
+  if(!shown){svg.innerHTML="";return}
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const {box,pl}=shown,c=Math.cos(Math.PI/6),s=.5;
+  const P=(x,y,z)=>[(x-y)*c,(x+y)*s-z];
+  const corners=[];for(const x of[0,box.l])for(const y of[0,box.w])for(const z of[0,box.h])corners.push(P(x,y,z));
+  const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const m=W<520?34:52,k=Math.min((W-2*m)/(maxX-minX),(H-2*m)/(maxY-minY));
+  const ox=(W-(maxX-minX)*k)/2-minX*k,oy=(H-(maxY-minY)*k)/2-minY*k;
+  const Q=(x,y,z)=>{const p=P(x,y,z);return`${(p[0]*k+ox).toFixed(1)},${(p[1]*k+oy).toFixed(1)}`};
+  const poly=(pts,st2)=>`<polygon points="${pts.join(" ")}" style="${st2}"/>`;
+  const {l:L,w:Wd,h:Hh}=box;
+  let g=`<defs><pattern id="bub" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2.6" style="fill:#ffffff;fill-opacity:.6;stroke:#6fa8bf;stroke-opacity:.7;stroke-width:.8"/></pattern>
+    <pattern id="cush" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3" style="fill:#ffffff;fill-opacity:.5;stroke:#9a8a72;stroke-opacity:.45;stroke-width:.8"/></pattern></defs>`;
+  // carton back walls and floor
+  const kr="fill:var(--kraft);stroke:color-mix(in srgb,var(--kraft) 55%,black);stroke-width:1";
+  g+=poly([Q(0,0,0),Q(L,0,0),Q(L,Wd,0),Q(0,Wd,0)],kr+";fill-opacity:.55");
+  g+=poly([Q(0,0,0),Q(L,0,0),Q(L,0,Hh),Q(0,0,Hh)],kr+";fill-opacity:.8");
+  g+=poly([Q(0,0,0),Q(0,Wd,0),Q(0,Wd,Hh),Q(0,0,Hh)],kr+";fill-opacity:.95");
+  // corrugation hint on back walls
+  for(let i=1;i<14;i++){const x=L*i/14;g+=`<line x1="${Q(x,0,0).split(",")[0]}" y1="${Q(x,0,0).split(",")[1]}" x2="${Q(x,0,Hh).split(",")[0]}" y2="${Q(x,0,Hh).split(",")[1]}" style="stroke:color-mix(in srgb,var(--kraft) 70%,black);stroke-opacity:.18"/>`}
+  // bottom cushion
+  const ct=shown.cushion||0;
+  if(ct>0){
+    const cs="fill:#f3efe6;fill-opacity:.85;stroke:#8b7a62;stroke-width:1";
+    g+=poly([Q(0,Wd,0),Q(L,Wd,0),Q(L,Wd,ct),Q(0,Wd,ct)],cs);
+    g+=poly([Q(L,0,0),Q(L,Wd,0),Q(L,Wd,ct),Q(L,0,ct)],cs+";fill:#e3dccd");
+    g+=poly([Q(0,0,ct),Q(L,0,ct),Q(L,Wd,ct),Q(0,Wd,ct)],cs);
+    g+=poly([Q(0,0,ct),Q(L,0,ct),Q(L,Wd,ct),Q(0,Wd,ct)],"fill:url(#cush);stroke:none");
+  }
+  // items, painter's order
+  const items=pl.slice().sort((a,b)=>(a.x+a.y+a.z)-(b.x+b.y+b.z)||a.z-b.z);
+  const cube=(x,y,z,l,w,h,front,side,top,edge,over="")=>
+    poly([Q(x,y+w,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],`fill:${front};${edge}`)+(over?poly([Q(x,y+w,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],over):"")
+   +poly([Q(x+l,y,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x+l,y,z+h)],`fill:${side};${edge}`)+(over?poly([Q(x+l,y,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x+l,y,z+h)],over):"")
+   +poly([Q(x,y,z+h),Q(x+l,y,z+h),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],`fill:${top};${edge}`)+(over?poly([Q(x,y,z+h),Q(x+l,y,z+h),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],over):"");
+  for(const p of items){
+    const col=COLORS[(p.base??0)%COLORS.length],{x,y,z,l,w,h}=p,t=p.wt||0;
+    const e="stroke:color-mix(in srgb,"+col+" 50%,black);stroke-width:1;stroke-linejoin:round";
+    if(p.wrap==="paper"){
+      g+=cube(x,y,z,l,w,h,"#ead9b8","#d8c39a","#f3e6cc",`stroke:${col};stroke-width:2;stroke-linejoin:round`);
+      g+=`<polyline points="${[Q(x+l*.5,y,z+h),Q(x+l*.5,y+w,z+h),Q(x+l*.5,y+w,z)].join(" ")}" style="fill:none;stroke:#a98b5c;stroke-width:1;stroke-dasharray:3 3"/>`;
+    }else if(t>0){
+      g+=cube(x+t,y+t,z+t,l-2*t,w-2*t,h-2*t,col,`color-mix(in srgb,${col} 72%,black)`,`color-mix(in srgb,${col} 70%,white)`,e);
+      g+=cube(x,y,z,l,w,h,"rgba(207,233,243,.45)","rgba(170,210,226,.5)","rgba(225,243,250,.45)",`stroke:${col};stroke-width:1.6;stroke-linejoin:round`,"fill:url(#bub);stroke:none");
+    }else{
+      g+=cube(x,y,z,l,w,h,col,`color-mix(in srgb,${col} 72%,black)`,`color-mix(in srgb,${col} 70%,white)`,e);
+    }
+  }
+  if(shown.bundle){
+    const b=shown.bundle;
+    if(b.wrap==="paper")g+=cube(b.x,b.y,b.z,b.l,b.w,b.h,"rgba(234,217,184,.82)","rgba(216,195,154,.85)","rgba(243,230,204,.8)","stroke:#6b5434;stroke-width:1.8;stroke-dasharray:7 4;stroke-linejoin:round");
+    else g+=cube(b.x,b.y,b.z,b.l,b.w,b.h,"rgba(207,233,243,.42)","rgba(170,210,226,.48)","rgba(225,243,250,.42)","stroke:#2f6f8f;stroke-width:1.8;stroke-dasharray:7 4;stroke-linejoin:round","fill:url(#bub);stroke:none");
+  }
+  if(ct>0)g+=`<polygon points="${[Q(0,0,Hh-ct),Q(L,0,Hh-ct),Q(L,Wd,Hh-ct),Q(0,Wd,Hh-ct)].join(" ")}" style="fill:none;stroke:#8b7a62;stroke-width:1.2;stroke-dasharray:6 4"/>`;
+  // front edges of carton (open front view)
+  const fe="stroke:color-mix(in srgb,var(--kraft) 45%,black);stroke-width:2;fill:none";
+  const ln=(a,b,extra="")=>{const[p1,p2]=[a.split(","),b.split(",")];return`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" style="${fe}${extra}"/>`};
+  g+=ln(Q(L,Wd,0),Q(L,Wd,Hh),";stroke-dasharray:5 4");g+=ln(Q(L,0,0),Q(L,Wd,0));g+=ln(Q(0,Wd,0),Q(L,Wd,0));
+  g+=`<polyline points="${[Q(0,0,Hh),Q(L,0,Hh),Q(L,Wd,Hh),Q(0,Wd,Hh),Q(0,0,Hh)].join(" ")}" style="${fe}"/>`;
+  // dimension labels
+  const mid=(a,b)=>{const p=a.split(",").map(Number),q=b.split(",").map(Number);return[(p[0]+q[0])/2,(p[1]+q[1])/2]};
+  const t=(pt,txt,dx,dy,anc)=>`<text x="${pt[0]+dx}" y="${pt[1]+dy}" text-anchor="${anc}">${txt}</text>`;
+  const fmt=v=>`${r1(toU(v))} ${uL()}`;
+  g+=t(mid(Q(0,Wd,0),Q(L,Wd,0)),fmt(L),-6,22,"end");
+  g+=t(mid(Q(L,0,0),Q(L,Wd,0)),fmt(Wd),8,22,"start");
+  g+=t(mid(Q(0,0,0),Q(0,0,Hh)),fmt(Hh),-10,0,"end");
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+/* ------------------------------ results ------------------------------ */
+let last=null;
+function run(){
+  const items=st.items.filter(i=>i.l>0&&i.w>0&&i.h>0&&i.qty>0);
+  last=optimize(items,st.boxes,st.s,st.current);
+  render();
+}
+function pick(){
+  const R=last;
+  if(view.kind==="alt"&&R.cands[view.idx])return R.cands[view.idx];
+  if(view.kind==="custom"&&R.custom)return R.custom;
+  if(view.kind==="multi"&&R.multi&&R.multi[view.idx])return R.multi[view.idx];
+  if(view.kind==="current"&&R.current){const c=R.current;return{...c,today:true}}
+  if(R.cands.length)return R.cands[0];
+  if(R.multi&&R.multi.length&&!R.multi.error)return R.multi[0];
+  return null;
+}
+function render(){
+  const R=last,cur=R.current;
+  if(!R.flat.length){$("rTitle").textContent="Add an item to start";$("rTag").innerHTML="";shown=null;draw();$("kpis").innerHTML="";$("alts").innerHTML="";$("saveBox").innerHTML="";$("legend").innerHTML="";$("multiTabs").innerHTML="";return}
+  const multi=!R.cands.length&&R.multi&&!R.multi.error;
+  if(!multi&&view.kind==="multi")view={kind:"best",idx:0};
+  if(multi&&view.kind!=="multi")view={kind:"multi",idx:0};
+  const sel=pick();
+  shown=sel?{box:sel.box,pl:sel.pl,cushion:st.s.cushion_cm,bundle:sel.bundle}:null;
+  const best=R.cands[0];
+  if(R.multi&&R.multi.error){$("rTitle").textContent="Too big for every carton";$("rTag").innerHTML=`<span class="tag">Check</span>`;$("kpis").innerHTML=`<p class="note">These items are larger or heavier than any carton in the catalog: ${esc(R.multi.error.join(", "))}. Add a bigger carton below.</p>`;shown=null}
+  else{
+    $("rTitle").textContent=sel.today?`Today: the ${sel.box.name}`:multi?`Split into ${R.multi.length} cartons`:sel.box.custom?`Custom ${dims(sel.box)}`:`Use the ${sel.box.name}`;
+    $("rTag").innerHTML=sel===best?`<span class="tag">Best ${st.s.objective==="co2"?"for carbon":st.s.objective==="balanced"?"balance":"value"}</span>`:sel.box.custom?`<span class="tag" style="background:var(--ink);color:var(--paper)">Made to measure</span>`:"";
+    const m=multi?sumM(R.multi.map(x=>x.m)):sel.m;
+    $("kpis").innerHTML=[
+      [`${money(m.cost.total)}`,`total per parcel · box ${money(m.cost.box)}${m.cost.wrap>.004?`, wrap ${money(m.cost.wrap)}`:""}, fill ${money(m.cost.fill)}, ship ${money(m.cost.ship)}`],
+      [`${Math.round((multi?R.iv/R.multi.reduce((a,x)=>a+vol(x.box),0):m.fill_ratio)*100)}%`,`of the carton filled · ${r1(m.void_l)} L empty`],
+      [`${r2(toW(m.bill))} ${uW()}`,`billable weight${(multi?R.multi.some(x=>x.m.dimApplies):m.dimApplies)?" · DIM weight applies":""} · actual ${r2(toW(R.tw))}`],
+      [`${r2(m.co2.total)} kg`,`CO2e · ${Math.round(m.board*1000)} g corrugate${m.co2.wrap>.0005?` · wrap ${Math.round(m.co2.wrap*1000)} g`:""}`]
+    ].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
+    if(sel.bundle&&!$("rTag").innerHTML)$("rTag").innerHTML=`<span class="tag" style="background:#2f6f8f">Bundled</span>`;
+    $("multiTabs").innerHTML=multi?R.multi.map((x,i)=>`<button data-multi="${i}" class="${view.idx===i?"on":""}">Carton ${i+1}: ${esc(x.box.name)}</button>`).join(""):"";
+  }
+  draw();
+  const fmtLen=v=>`${r1(toU(v))} ${uL()}`;
+  if(sel&&sel.pl){$("stepsWrap").hidden=false;$("steps").innerHTML=instructions(sel.box,sel.pl,sel.m,st.s,fmtLen,sel.bundle).map(t=>`<li>${esc(t)}</li>`).join("")}
+  else $("stepsWrap").hidden=true;
+  // legend
+  const used=new Set((shown?.pl||[]).map(p=>p.base));
+  const WS=wrapsOf(st.s);
+  $("legend").innerHTML=st.items.map((it,i)=>used.has(i)?`<span><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(it.name)} ×${(shown.pl.filter(p=>p.base===i)).length}${it.wrap&&it.wrap!=="none"?` · ${WS[it.wrap].short}`:""}</span>`:"").join("")
+    +((shown?.pl||[]).some(p=>p.wrap&&p.wrap.startsWith("bubble"))?`<span><i style="background:#cfe9f3;border:1px solid #7fb3c8"></i>bubble wrap</span>`:"")
+    +((shown?.pl||[]).some(p=>p.wrap==="paper")?`<span><i style="background:#ead9b8;border:1px solid #a98b5c"></i>paper wrap</span>`:"")
+    +(shown?.bundle?`<span><i style="background:${shown.bundle.wrap==="paper"?"#ead9b8":"#cfe9f3"};border:1px dashed #2f6f8f"></i>bundle wrap</span>`:"")
+    +(st.s.cushion_cm>0&&shown?`<span><i style="background:#f3efe6;border:1px dashed #8b7a62"></i>cushion</span>`:"");
+  // savings
+  const rec=multi?{m:sumM(R.multi.map(x=>x.m))}:best;
+  if(cur&&rec){
+    const d={cost:cur.m.cost.total-rec.m.cost.total,co2:cur.m.co2.total-rec.m.co2.total,board:cur.m.board-rec.m.board,voidL:cur.m.void_l-rec.m.void_l};
+    const n=st.orders||0,pct=Math.round(100*d.cost/cur.m.cost.total);
+    const same=best&&best.box.name===cur.box.name;
+    $("saveBox").innerHTML=!cur.fits?`<div class="save bad"><div><strong>Your ${esc(cur.box.name)} can't hold this order.</strong> The recommendation above fits with ${r1(toU(st.s.padding_cm))} ${uL()} padding.</div></div>`
+      :same?`<div class="save"><div><strong>Your ${esc(cur.box.name)} is already the best fit</strong> for this order.</div></div>`
+      :`<div class="save"><div><strong>Switching from ${esc(cur.box.name)} saves ${money(d.cost)} (${pct}%) per parcel</strong>, ${r2(d.co2)} kg CO2e, ${Math.round(d.board*1000)} g of board and ${r1(d.voidL)} L of void fill.</div>
+        <div class="year"><label>Orders like this per year <input id="orders" type="number" min="0" step="100" value="${n}" style="padding:6px;border:1px solid var(--line);border-radius:3px;background:transparent"></label>
+        <span>= <b>${money(d.cost*n)}</b> saved</span><span><b>${(d.co2*n/1000).toFixed(2)} t</b> CO2e</span><span><b>${Math.round(d.board*n).toLocaleString()} kg</b> board</span></div></div>`;
+  }else $("saveBox").innerHTML=cur?"":`<p class="note">Pick the box you use today to see savings.</p>`;
+  // alternatives
+  const rows=R.cands.map((c,i)=>({c,i,kind:"alt"}));
+  if(R.custom)rows.push({c:R.custom,i:0,kind:"custom"});
+  const maxC=Math.max(...rows.map(r=>r.c.m.cost.total),cur?cur.m.cost.total:0,1);
+  if(cur&&cur.fits&&!R.cands.some(c=>c.box.name===cur.box.name))rows.push({c:cur,i:0,kind:"current"});
+  $("alts").innerHTML=rows.length?rows.map(({c,i,kind})=>{
+    const on=(view.kind===kind&&view.idx===i)||(view.kind==="best"&&kind==="alt"&&i===0);
+    const label=c.box.custom?`Custom ${dims(c.box)}`:c.box.name+(cur&&c.box.name===cur.box.name?" (today)":"");
+    return`<button class="alt${on?" on":""}${kind==="alt"&&i===0?" best":""}" data-kind="${kind}" data-i="${i}"><span>${esc(label)}</span><span class="bar"><i style="width:${(100*c.m.cost.total/maxC).toFixed(1)}%"></i></span><span class="n">${money(c.m.cost.total)}</span><span class="f">${Math.round(c.m.fill_ratio*100)}%</span></button>`}).join("")
+    :`<p class="note">No single carton fits${multi?"; the order is split across cartons above":""}.</p>`;
+  $("foot").textContent=`${R.bundleNote?R.bundleNote+" ":""}${R.flat.length} pieces, ${r1(R.iv/1000)} L, ${r2(toW(R.tw))} ${uW()} in total. Custom size priced at your catalog's average board cost plus 15%.`;
+}
+const dims=b=>[b.l,b.w,b.h].sort((x,y)=>y-x).map(v=>r1(toU(v))).join("×")+" "+uL();
+function sumM(ms){
+  const S=(f)=>ms.reduce((a,m)=>a+f(m),0);
+  return{fill_ratio:0,void_l:S(m=>m.void_l),bill:S(m=>m.bill),board:S(m=>m.board),dimApplies:ms.some(m=>m.dimApplies),
+    cost:{box:S(m=>m.cost.box),fill:S(m=>m.cost.fill),wrap:S(m=>m.cost.wrap),ship:S(m=>m.cost.ship),total:S(m=>m.cost.total)},co2:{pack:S(m=>m.co2.pack),wrap:S(m=>m.co2.wrap),ship:S(m=>m.co2.ship),total:S(m=>m.co2.total)}};
+}
+
+/* ------------------------------ saved products ------------------------------ */
+let lib=new Map(),libMode="local",libRef=null,libFilter="",pendingDel="",editKey="",pfWrap="none";
+const LKEY="packopt.products";
+const pkey=n=>String(n||"").trim().toLowerCase().replace(/\s+/g," ");
+const pid=n=>pkey(n).replace(/[^a-z0-9_.~-]+/g,"-").replace(/^[-.]+|-+$/g,"").slice(0,120)||"item";
+function loadLocalLib(){try{const a=JSON.parse(localStorage.getItem(LKEY)||"[]");lib=new Map(a.filter(p=>p&&p.name).map(p=>[pkey(p.name),p]))}catch(e){lib=new Map()}}
+function saveLocalLib(){try{localStorage.setItem(LKEY,JSON.stringify([...lib.values()]))}catch(e){}}
+const same=(it,p)=>p&&["l","w","h","weight"].every(k=>Math.abs((+it[k]||0)-(+p[k]||0))<1e-6)&&!!it.up===!!p.up&&(it.wrap||"none")===(p.wrap||"none");
+const prodRec=it=>{const r={name:it.name.trim(),l:+it.l,w:+it.w,h:+it.h,weight:+it.weight,up:!!it.up,wrap:it.wrap||"none",updated:Date.now()};const sku=String(it.sku||"").trim();if(sku)r.sku=sku;return r};
+const findProd=q=>{const k=pkey(q);if(!k)return null;return lib.get(k)||[...lib.values()].find(p=>p.sku&&pkey(p.sku)===k)||null};
+function refreshSaveBtns(){
+  document.querySelectorAll("[data-save]").forEach(b=>{const it=st.items[+b.dataset.save];if(!it)return;const p=lib.get(pkey(it.name));
+    const ok=it.name.trim()&&it.l>0&&it.w>0&&it.h>0;
+    b.hidden=!ok||(!!p&&same(it,p));b.textContent=p?"Update saved product":"Save product"});
+}
+function renderLib(){
+  const all=[...lib.values()].sort((a,b)=>a.name.localeCompare(b.name));
+  $("prodlist").innerHTML=all.map(p=>`<option value="${esc(p.name)}">${p.sku?esc(p.sku):""}</option>`).join("")+all.filter(p=>p.sku).map(p=>`<option value="${esc(p.sku)}">${esc(p.name)}</option>`).join("");
+  $("navCnt").textContent=all.length;
+  $("addSaved").innerHTML=all.length?`<option value="">Choose a product to add…</option>`+all.map(p=>`<option value="${esc(pkey(p.name))}">${esc(p.name)}</option>`).join(""):`<option value="">No saved products yet</option>`;
+  $("libFilter").hidden=all.length<7;
+  const q=pkey(libFilter),shownL=q?all.filter(p=>pkey(p.name).includes(q)||pkey(p.sku).includes(q)):all;
+  const WS=wrapsOf(st.s);
+  $("libList").innerHTML=!all.length?`<p class="note">No products yet. Add one with the form, or use <b>Save product</b> under an item in the optimizer.</p>`
+    :shownL.map(p=>{const k=pkey(p.name);return`<div class="prow${editKey===k?" editing":""}"><div><b>${esc(p.name)}</b><span>${p.sku?esc(p.sku)+" · ":""}${[p.l,p.w,p.h].map(v=>r1(toU(+v))).join("×")} ${uL()} · ${r2(toW(+p.weight))} ${uW()}${p.up?" · upright":""}${p.wrap&&p.wrap!=="none"&&WS[p.wrap]?" · "+WS[p.wrap].short:""}</span></div>
+      <div class="acts"><button type="button" class="mini" data-libadd="${esc(k)}">Add to order</button><button type="button" class="mini" data-libedit="${esc(k)}">Edit</button><button type="button" class="mini" data-libdel="${esc(k)}">${pendingDel===k?"Confirm delete":"Delete"}</button></div></div>`}).join("")||`<p class="note">No product matches.</p>`;
+  refreshSaveBtns();
+}
+function setAcct(name,mode,note){
+  const a=$("acct");a.classList.toggle("local",mode!=="cloud");
+  $("acctAv").textContent=name?name.trim()[0].toUpperCase():"?";
+  $("acctName").textContent=mode==="cloud"?(name?`Signed in as ${name}`:"Signed in"):"Not syncing";
+  $("acctNote").textContent=note;
+}
+async function persist(rec,del){
+  if(libMode==="cloud"&&libRef){
+    try{const d=libRef.doc(pid(rec.name));await(del?d.delete():d.set(rec));return}
+    catch(e){if(e&&e.code==="invalid_argument"){libMode="local";setAcct("", "local","You can view this page but not save to it, so products stay in this browser")}
+      else{$("libNote").textContent="Couldn't save that change. Check your connection and try again.";return}}
+  }
+  saveLocalLib();
+}
+async function saveProduct(it){
+  const old=lib.get(pkey(it.name));const rec=prodRec({...it,sku:it.sku||old?.sku});if(!rec.name)return;
+  lib.set(pkey(rec.name),rec);renderLib();await persist(rec,false);
+}
+async function deleteProduct(k){const p=lib.get(k);if(!p)return;lib.delete(k);pendingDel="";renderLib();await persist(p,true)}
+function addFromLib(k){
+  const p=lib.get(k);if(!p)return;
+  const ex=st.items.find(i=>pkey(i.name)===k&&same(i,p));
+  if(ex)ex.qty+=1;else st.items.push({name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,qty:1,up:!!p.up,wrap:p.wrap||"none"});
+  view={kind:"best",idx:0};renderItems();save();run();
+}
+loadLocalLib();renderLib();setAcct("","local","Products are saved in this browser");
+(async()=>{
+  const C=window.claude;
+  if(!C||typeof C.use!=="function"){setAcct("","local","Open this page on claude.ai, signed in, to sync products to your account");return}
+  let user=null,db=null;
+  try{[user,db]=await Promise.all([C.use("user"),C.use("db")])}catch(e){}
+  let name="",id=null;
+  try{if(user){const me=await user.me();name=(me&&me.name)||"";id=await user.id()}}catch(e){}
+  if(!db||!id){setAcct(name,"local",user?"Products are saved in this browser":"Sign in to claude.ai to sync products to your account");return}
+  libRef=db.collection("data/users/"+id);
+  setAcct(name,"cloud","Loading your saved products…");
+  let first=true;
+  const timer=setTimeout(()=>setAcct(name,"cloud","Saved products can't be reached yet"),10000);
+  libRef.onSnapshot(snap=>{
+    const m=new Map();snap.docs.forEach(d=>{const v=d.data();if(v&&v.name)m.set(pkey(v.name),{...v})});
+    if(!snap.metadata.fromCache){clearTimeout(timer);
+      if(first){first=false;
+        const local=[...lib.values()].filter(p=>!m.has(pkey(p.name)));libMode="cloud";
+        (async()=>{for(const p of local){try{await libRef.doc(pid(p.name)).set({...p})}catch(e){break}}})();
+        local.forEach(p=>m.set(pkey(p.name),p));
+      }
+      setAcct(name,"cloud","Saved products sync to your Claude account");
+    }
+    libMode="cloud";lib=m;renderLib();
+  },err=>{clearTimeout(timer);libMode="local";libRef=null;loadLocalLib();renderLib();setAcct(name,"local","Couldn't reach your account, so products are saved in this browser")});
+})();
+
+/* ------------------------------ events ------------------------------ */
+let tmr;const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>{save();run()},180)};
+$("items").addEventListener("input",e=>{
+  const m=e.target.id.match(/^it-(\d+)-(\w+)$/);if(!m)return;
+  const it=st.items[+m[1]],k=m[2],v=e.target;
+  if(k==="name"){it.name=v.value;const p=findProd(v.value);
+    if(p&&!same(it,p)){Object.assign(it,{name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,up:!!p.up,wrap:p.wrap||"none"});
+      const i=+m[1];renderItems();const q=$(`it-${i}-qty`);if(q){q.focus();q.select()}view={kind:"best",idx:0};later();return}}
+  else if(k==="up")it.up=v.checked;else if(k==="qty")it.qty=Math.max(0,Math.round(+v.value||0));
+  else if(k==="weight")it.weight=fromW(+v.value||0);else it[k]=fromU(+v.value||0);
+  view={kind:"best",idx:0};refreshSaveBtns();later();
+});
+$("items").addEventListener("click",e=>{
+  const sb=e.target.closest("[data-save]");
+  if(sb){const it=st.items[+sb.dataset.save];if(it)saveProduct(it);return}
+  const wb=e.target.closest("[data-wrap]");
+  if(wb){st.items[+wb.dataset.wrap].wrap=wb.dataset.v;setTimeout(refreshSaveBtns);wb.parentElement.querySelectorAll("button").forEach(b=>{const on=b===wb;b.classList.toggle("on",on);b.setAttribute("aria-checked",on)});view={kind:"best",idx:0};later();return}
+  const d=e.target.closest("[data-del]");if(!d)return;st.items.splice(+d.dataset.del,1);renderItems();later()});
+$("addSaved").onchange=e=>{const k=e.target.value;e.target.value="";if(k)addFromLib(k)};
+$("libList").addEventListener("click",e=>{
+  const a=e.target.closest("[data-libadd]");if(a){addFromLib(a.dataset.libadd);const p=lib.get(a.dataset.libadd);$("libNote").textContent=`Added ${p?p.name:"product"} to the order. The order now has ${st.items.reduce((n,i)=>n+i.qty,0)} pieces.`;return}
+  const ed=e.target.closest("[data-libedit]");if(ed){startEdit(ed.dataset.libedit);return}
+  const d=e.target.closest("[data-libdel]");if(!d)return;const k=d.dataset.libdel;
+  if(pendingDel===k)deleteProduct(k);else{pendingDel=k;renderLib()}});
+$("libFilter").addEventListener("input",e=>{libFilter=e.target.value;renderLib();$("libFilter").focus()});
+function renderWrapMode(){
+  const all=st.s.bundle_wrap&&st.s.bundle_wrap!=="none";
+  document.querySelectorAll("#wrapMode button").forEach(b=>{const on=(b.dataset.m==="all")===all;b.classList.toggle("on",on);b.setAttribute("aria-checked",on)});
+  $("bundleOpts").innerHTML=all?`<span>Wrap around all items:</span><span class="wraps" role="radiogroup" aria-label="Bundle wrap">${[["paper","Paper"],["bubble","Bubble"],["bubble2","Bubble ×2"]].map(([v,t])=>`<button type="button" role="radio" aria-checked="${st.s.bundle_wrap===v}" data-bw="${v}" class="${st.s.bundle_wrap===v?"on":""}">${t}</button>`).join("")}</span>`:"";
+  $("wrapHint").textContent=all?"Items are stacked into one block and wrapped together. Any per-item wrap above is applied first, inside the bundle.":"Choose a wrap under each item. Switch to “Wrap all together” to wrap the whole order as one bundle.";
+}
+$("wrapMode").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.m==="all"){if(st.s.bundle_wrap==="none")st.s.bundle_wrap=st.lastBundle||"bubble"}else{if(st.s.bundle_wrap!=="none")st.lastBundle=st.s.bundle_wrap;st.s.bundle_wrap="none"}
+  renderWrapMode();view={kind:"best",idx:0};later()};
+$("bundleOpts").onclick=e=>{const b=e.target.closest("[data-bw]");if(!b)return;st.s.bundle_wrap=b.dataset.bw;st.lastBundle=b.dataset.bw;renderWrapMode();view={kind:"best",idx:0};later()};
+/* ---------- products page form ---------- */
+const PF=["name","sku","l","w","h","weight"];
+function renderPfWrap(){$("pf-wrap").innerHTML=[["none","No wrap"],["paper","Paper"],["bubble","Bubble"],["bubble2","Bubble ×2"]].map(([v,t])=>`<button type="button" role="radio" aria-checked="${pfWrap===v}" data-pfw="${v}" class="${pfWrap===v?"on":""}">${t}</button>`).join("")}
+function pfMsg(t,cls){const m=$("pfMsg");m.textContent=t;m.className="msg"+(cls?" "+cls:"")}
+function resetForm(){editKey="";pfWrap="none";PF.forEach(k=>{$("pf-"+k).value="";$("pf-"+k).removeAttribute("aria-invalid")});$("pf-up").checked=false;
+  $("pfTitle").textContent="Add a product";$("pfSave").textContent="Save product";$("pfCancel").hidden=true;renderPfWrap();renderLib()}
+function startEdit(k){const p=lib.get(k);if(!p)return;editKey=k;pendingDel="";
+  $("pf-name").value=p.name;$("pf-sku").value=p.sku||"";["l","w","h"].forEach(d=>$("pf-"+d).value=r1(toU(+p[d])));$("pf-weight").value=r2(toW(+p.weight));
+  $("pf-up").checked=!!p.up;pfWrap=p.wrap||"none";renderPfWrap();PF.forEach(f=>$("pf-"+f).removeAttribute("aria-invalid"));
+  $("pfTitle").textContent=`Edit ${p.name}`;$("pfSave").textContent="Save changes";$("pfCancel").hidden=false;pfMsg("");renderLib();
+  $("pfTitle").scrollIntoView({block:"nearest"});$("pf-name").focus()}
+$("pf-wrap").onclick=e=>{const b=e.target.closest("[data-pfw]");if(!b)return;pfWrap=b.dataset.pfw;renderPfWrap()};
+$("pfCancel").onclick=()=>{resetForm();pfMsg("")};
+$("pform").addEventListener("input",e=>{e.target.removeAttribute("aria-invalid");
+  if(e.target.id==="pf-name"&&$("pfSave").dataset.confirm){delete $("pfSave").dataset.confirm;$("pfSave").textContent=editKey?"Save changes":"Save product";pfMsg("")}});
+$("pform").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const v=k=>$("pf-"+k).value.trim(),bad=[];
+  const name=v("name");if(!name)bad.push("name");
+  const nums={};for(const k of ["l","w","h","weight"]){const n=parseFloat(v(k));if(!Number.isFinite(n)||(k==="weight"?n<0:n<=0))bad.push(k);else nums[k]=n}
+  PF.forEach(k=>$("pf-"+k).setAttribute("aria-invalid",bad.includes(k)));
+  if(bad.length){pfMsg(bad.includes("name")?"Enter a product name, and sizes greater than zero.":"Enter sizes greater than zero and a weight of zero or more.","err");$("pf-"+bad[0]).focus();return}
+  const k=pkey(name),clash=lib.get(k);
+  if(clash&&k!==editKey&&$("pfSave").dataset.confirm!==k){$("pfSave").dataset.confirm=k;$("pfSave").textContent="Replace it";pfMsg(`A product called “${clash.name}” already exists. Press Replace it to overwrite it.`,"err");return}
+  const sku=v("sku"),skuHit=sku&&[...lib.values()].find(p=>p.sku&&pkey(p.sku)===pkey(sku)&&pkey(p.name)!==k&&pkey(p.name)!==editKey);
+  if(skuHit){$("pf-sku").setAttribute("aria-invalid",true);pfMsg(`SKU ${sku} is already used by ${skuHit.name}.`,"err");$("pf-sku").focus();return}
+  delete $("pfSave").dataset.confirm;
+  const rec=prodRec({name,sku,l:fromU(nums.l),w:fromU(nums.w),h:fromU(nums.h),weight:fromW(nums.weight),up:$("pf-up").checked,wrap:pfWrap});
+  const wasEdit=!!editKey,oldKey=editKey;
+  if(wasEdit&&oldKey!==k){const old=lib.get(oldKey);lib.delete(oldKey);if(old)await persist(old,true)}
+  lib.set(k,rec);await persist(rec,false);
+  resetForm();pfMsg(`${wasEdit?"Updated":"Saved"} ${rec.name}.`,"ok");$("pf-name").focus();
+});
+function route(){
+  const prod=location.hash==="#products";
+  $("view-opt").hidden=prod;$("view-products").hidden=!prod;
+  $("navOpt").toggleAttribute("aria-current",!prod);$("navProd").toggleAttribute("aria-current",prod);
+  if(prod){$("navOpt").removeAttribute("aria-current");$("navProd").setAttribute("aria-current","page");renderLib()}
+  else{$("navProd").removeAttribute("aria-current");$("navOpt").setAttribute("aria-current","page");refreshSaveBtns();draw()}
+}
+window.addEventListener("hashchange",route);
+renderPfWrap();
+$("addItem").onclick=()=>{st.items.push({name:"New item",l:10,w:10,h:10,weight:.5,qty:1});renderItems();later();$(`it-${st.items.length-1}-name`).select()};
+$("preset").onchange=e=>{if(e.target.value==="")return;st.items=PRESETS[+e.target.value].map(o=>({...o}));if(+e.target.value===3)st.current="XXL";e.target.value="";view={kind:"best",idx:0};renderItems();renderBoxes();save();run()};
+$("boxes").addEventListener("input",e=>{
+  const m=e.target.id.match(/^bx-(\d+)-(\w+)$/);if(!m)return;
+  const b=st.boxes[+m[1]],k=m[2],v=e.target;
+  if(k==="name"){if(st.current===b.name)st.current=v.value;b.name=v.value}else if(k==="cost")b.cost=+v.value||0;else if(k==="max_weight")b.max_weight=fromW(+v.value||0);else b[k]=fromU(+v.value||0);
+  if(k==="name"){const c=$("current"),sv=st.current;c.innerHTML=`<option value="">— none —</option>`+st.boxes.map(x=>`<option${x.name===sv?" selected":""}>${esc(x.name)}</option>`).join("")}
+  later();
+});
+$("boxes").addEventListener("click",e=>{const d=e.target.closest("[data-delbox]");if(!d)return;st.boxes.splice(+d.dataset.delbox,1);renderBoxes();later()});
+$("addBox").onclick=()=>{st.boxes.push({name:`Carton ${st.boxes.length+1}`,l:30,w:20,h:15,cost:.6,max_weight:15});renderBoxes();later()};
+$("resetBoxes").onclick=()=>{st.boxes=DEF_BOXES.map(b=>({...b}));renderBoxes();later()};
+$("current").onchange=e=>{st.current=e.target.value;later()};
+$("objective").onchange=e=>{st.s.objective=e.target.value;view={kind:"best",idx:0};later()};
+$("padding").oninput=e=>{st.s.padding_cm=fromU(+e.target.value||0);later()};
+$("cushion").oninput=e=>{st.s.cushion_cm=fromU(+e.target.value||0);later()};
+for(const [id,w,k,len] of [["wp-paper-t","paper","t",1],["wp-paper-cost","paper","cost",0],["wp-bubble-t","bubble","t",1],["wp-bubble-cost","bubble","cost",0]])
+  $(id).addEventListener("input",e=>{const v=+e.target.value;if(!Number.isFinite(v)||v<0)return;st.s.wraps={...st.s.wraps};st.s.wraps[w]={...(st.s.wraps[w]||{}),[k]:len?fromU(v):v};later()});
+for(const k of ["ship_base","ship_per_kg","dim_divisor","void_fill_per_litre","board_gsm","co2_per_kg_board","co2_per_kg_km","min_support","distance_km"])
+  $(k).addEventListener("input",e=>{const v=+e.target.value;if(Number.isFinite(v)&&(k!=="dim_divisor"||v>0)){st.s[k]=v;later()}});
+$("unitSeg").onclick=e=>{const b=e.target.closest("button");if(!b)return;st.units=b.dataset.u;renderItems();renderBoxes();renderSettings();renderLib();document.querySelectorAll(".uW").forEach(x=>x.textContent=uW());if(editKey)startEdit(editKey);save();render()};
+$("alts").addEventListener("click",e=>{const b=e.target.closest(".alt");if(!b)return;view={kind:b.dataset.kind,idx:+b.dataset.i};render()});
+$("copySteps").onclick=()=>{const txt=[...$("steps").children].map((li,i)=>`${i+1}. ${li.textContent}`).join("\n");
+  const b=$("copySteps");(navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{b.textContent="Copied"},()=>{b.textContent="Select and copy"}).finally(()=>setTimeout(()=>b.textContent="Copy",1600))};
+$("multiTabs").addEventListener("click",e=>{const b=e.target.closest("[data-multi]");if(!b)return;view={kind:"multi",idx:+b.dataset.multi};render()});
+$("saveBox").addEventListener("input",e=>{if(e.target.id!=="orders")return;st.orders=Math.max(0,+e.target.value||0);save();
+  const pos=e.target.selectionStart;render();const o=$("orders");if(o){o.focus();try{o.setSelectionRange(pos,pos)}catch(_){}}});
+
+renderItems();renderBoxes();renderSettings();renderWrapMode();run();route();
+document.querySelectorAll(".uW").forEach(x=>x.textContent=uW());
+window.__packopt={optimize,DEF,DEF_BOXES,PRESETS};
+}
+</script>
+</body>
+</html>
