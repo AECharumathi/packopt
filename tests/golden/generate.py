@@ -40,9 +40,11 @@ def summarize(r: dict) -> dict:
         },
         "alts": [a["box"] for a in r.get("alternatives", [])],
         "custom": r["custom_box"]["metrics"]["inner_cm"] if r.get("custom_box") else None,
+        "outer": rec.get("outer_box") if rec else None,
         "multi": [b["metrics"]["box"] for b in r["multi_box"]["boxes"]]
         if r.get("multi_box", {}).get("boxes") else None,
         "current": None,
+        "double_note": bool(r.get("double_box_note")),
     }
     if r.get("current_box"):
         exp["current"] = {"fits": r["current_box"]["fits"],
@@ -89,7 +91,54 @@ def cases() -> list[dict]:
         ("current box too small", [{"name": "Lamp", "l": 40, "w": 25, "h": 25, "weight": 2}],
          {}, "Shoe box"),
     ]
-    for name, items, settings, cur in fixed:
+    shaped = [
+        ("soft tees in a poly mailer", [
+            {"name": "Tee", "l": 30, "w": 22, "h": 3, "weight": .2, "qty": 3, "shape": "soft"}],
+         {}, "Medium"),
+        ("soft sweaters pressed into a low box", [
+            {"name": "Sweater", "l": 36, "w": 26, "h": 8, "weight": .5, "qty": 3, "shape": "soft",
+             "this_side_up": True}], {}, None),
+        ("soft with custom compress", [
+            {"name": "Duvet", "l": 45, "w": 35, "h": 15, "weight": 1.2, "shape": "soft",
+             "compress": .5}], {}, "Large"),
+        ("soft plus rigid: padded mailer allowed", [
+            {"name": "Socks", "l": 15, "w": 10, "h": 3, "weight": .1, "qty": 2, "shape": "soft"},
+            {"name": "Card", "l": 15, "w": 10, "h": .5, "weight": .02}], {}, "Book box"),
+        ("fragile vase with books", [
+            {"name": "Vase", "l": 12, "w": 12, "h": 25, "weight": 1, "shape": "fragile",
+             "this_side_up": True},
+            {"name": "Book", "l": 20, "w": 15, "h": 3, "weight": .5, "qty": 4}], {}, "Large"),
+        ("fragile double-boxed", [
+            {"name": "Bowl", "l": 20, "w": 20, "h": 10, "weight": 1, "shape": "fragile"}],
+         {"double_box": True}, "Medium"),
+        ("fragile double-boxed, balanced", [
+            {"name": "Plate", "l": 26, "w": 26, "h": 3, "weight": .6, "qty": 3, "shape": "fragile"},
+            {"name": "Napkin", "l": 20, "w": 20, "h": 1, "weight": .05, "qty": 4, "shape": "soft"}],
+         {"double_box": True, "objective": "balanced"}, "XL"),
+        ("irregular statue", [
+            {"name": "Statue", "l": 18, "w": 14, "h": 32, "weight": 3.5, "shape": "irregular",
+             "this_side_up": True, "wrap": "paper"}], {}, "Medium tall"),
+        ("round bottles", [
+            {"name": "Bottle", "l": 8, "w": 8, "h": 30, "weight": 1.2, "qty": 3, "shape": "round",
+             "this_side_up": True, "wrap": "bubble"}], {"objective": "co2"}, "Large"),
+        ("mixed shapes bundled", [
+            {"name": "Clay vase", "l": 14, "w": 14, "h": 28, "weight": 1.1, "shape": "fragile",
+             "this_side_up": True},
+            {"name": "Scarf", "l": 30, "w": 20, "h": 3, "weight": .15, "qty": 2, "shape": "soft"}],
+         {"bundle_wrap": "bubble"}, None),
+        ("clearance setting", [
+            {"name": "Figurine", "l": 10, "w": 8, "h": 15, "weight": .4, "shape": "irregular"}],
+         {"clearance_cm": 2}, "Shoe box"),
+        ("double box falls back to single", [
+            {"name": "Clay vase", "l": 14, "w": 14, "h": 28, "weight": 1.1, "shape": "fragile",
+             "this_side_up": True},
+            {"name": "Stone statue", "l": 18, "w": 14, "h": 32, "weight": 3.5,
+             "shape": "irregular", "this_side_up": True}], {"double_box": True}, "Large"),
+        ("too big for any mailer", [
+            {"name": "Coat", "l": 60, "w": 45, "h": 10, "weight": 1.8, "shape": "soft"}],
+         {}, "Poly mailer L"),
+    ]
+    for name, items, settings, cur in fixed + shaped:
         out.append({"name": name, "items": items, "settings": settings, "current": cur})
 
     # Orders whose best box is only found by the shuffled attempts (attempt 1, 4 and 6),
@@ -109,7 +158,11 @@ def cases() -> list[dict]:
                 "h": rnd.randint(1, 15), "weight": round(rnd.uniform(.05, 3), 2),
                 "qty": rnd.randint(1, max(1, n // 3)),
                 "this_side_up": rnd.random() < .2,
-                "wrap": rnd.choice(["none", "none", "paper", "bubble", "bubble2"])})
+                "wrap": rnd.choice(["none", "none", "paper", "bubble", "bubble2"]),
+                "shape": rnd.choice(["rigid", "rigid", "soft", "round", "fragile", "irregular"])
+                if k >= 20 else "rigid"})
+            if items[-1]["shape"] == "soft" and rnd.random() < .3:
+                items[-1]["compress"] = rnd.choice([.1, .45])
         settings = {}
         if rnd.random() < .25:
             settings["objective"] = rnd.choice(["co2", "balanced"])
@@ -117,7 +170,12 @@ def cases() -> list[dict]:
             settings["bundle_wrap"] = rnd.choice(["paper", "bubble"])
         if rnd.random() < .2:
             settings["cushion_cm"] = rnd.choice([0, 2])
-        cur = rnd.choice([None, "Medium", "Large", "Shoe box", "XL"])
+        if k >= 20 and rnd.random() < .25:
+            settings["double_box"] = True
+        if k >= 20 and rnd.random() < .15:
+            settings["clearance_cm"] = rnd.choice([2, 6])
+        cur = rnd.choice([None, "Medium", "Large", "Shoe box", "XL", "Poly mailer L",
+                          "Padded mailer"])
         out.append({"name": f"random {k}", "items": items, "settings": settings, "current": cur})
     return out
 

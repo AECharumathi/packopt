@@ -15,7 +15,8 @@ const cases = JSON.parse(readFileSync(join(root, "tests/golden/cases.json"), "ut
 
 const close = (a, b, tol) => Math.abs(a - b) <= tol;
 const toWeb = it => ({ name: it.name, l: it.l, w: it.w, h: it.h, weight: it.weight,
-  qty: it.qty ?? 1, up: !!it.this_side_up, wrap: it.wrap ?? "none" });
+  qty: it.qty ?? 1, up: !!it.this_side_up, wrap: it.wrap ?? "none",
+  shape: it.shape ?? "rigid", compress: it.compress ?? null });
 
 let failed = 0;
 const fail = (c, msg) => { failed++; console.error(`✗ ${c.name}: ${msg}`); };
@@ -41,6 +42,9 @@ for (const c of cases) {
         fail(c, `placement ${i}: ${JSON.stringify(g)} vs ${JSON.stringify(x)}`);
     });
   }
+  const outer = rec && rec.outer ? rec.outer.name : null;
+  if (outer !== e.outer) fail(c, `outer box ${outer} vs ${e.outer}`);
+  if (!!R.doubleNote !== e.double_note) fail(c, `double-box note ${!!R.doubleNote} vs ${e.double_note}`);
   const alts = R.cands.slice(1, 5).map(x => x.box.name);
   if (JSON.stringify(alts) !== JSON.stringify(e.alts)) fail(c, `alternatives ${alts} vs ${e.alts}`);
   const cust = R.custom ? [R.custom.box.l, R.custom.box.w, R.custom.box.h] : null;

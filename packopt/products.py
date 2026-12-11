@@ -51,6 +51,9 @@ def save(product: dict) -> dict:
         rec[k] = v
     rec["this_side_up"] = bool(product.get("this_side_up", False))
     rec["wrap"] = str(product.get("wrap", "none"))
+    rec["shape"] = str(product.get("shape", "rigid"))
+    if product.get("compress") is not None:
+        rec["compress"] = float(product["compress"])
     for extra in ("sku", "notes"):
         if product.get(extra):
             rec[extra] = str(product[extra])

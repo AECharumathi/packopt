@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PackOpt box optimizer</title>
-<meta name="claude:search" content="A packaging optimizer that packs a list of items into the smallest suitable shipping carton in 3D and compares box, void-fill and dimensional-weight shipping cost with corrugate use and CO2e. You enter item sizes, weights and quantities or pick products saved on a separate Products page, choose paper or bubble wrap per item or around the whole order, pick the box you use today, and see the packed box drawn isometrically with cushioning, step-by-step packing instructions and savings per order and per year. It looks like a kraft cardboard packing slip with stencil lettering. Also known as a box size calculator, carton right-sizing tool or 3D bin packing app.">
+<meta name="claude:search" content="A packaging optimizer that packs a list of items into the smallest suitable shipping carton in 3D and compares box, void-fill and dimensional-weight shipping cost with corrugate use and CO2e. You enter item sizes, weights, quantities and shape (rigid, soft clothing, round, fragile pottery or irregular statues) or pick products saved on a separate Products page, choose paper or bubble wrap per item or around the whole order, pick the box you use today, and see the packed box drawn isometrically with cushioning, step-by-step packing instructions and savings per order and per year. It looks like a kraft cardboard packing slip with stencil lettering. Also known as a box size calculator, carton right-sizing tool or 3D bin packing app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Stencil+Display:wght@700;800&family=Archivo:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -122,6 +122,10 @@ td input[type=text]{width:100%;min-width:6em;padding:6px;border:1px solid var(--
 tr.sub td{border-top:0;padding-top:0;padding-bottom:8px}
 .pick{display:grid;gap:3px;font-size:14px;color:var(--mute);flex:1 1 16em}
 .pick select{padding:8px;border:1px solid var(--line);border-radius:4px;background:transparent;width:100%}
+.shp{display:inline-flex;align-items:center;gap:6px;font-size:14px;min-height:36px}
+.shp select{padding:6px 4px;border:1px solid var(--line);border-radius:4px;background:transparent;font-size:15px}
+.shp input,td .shp input[type=number]{width:4.5em;min-width:0;padding:6px 4px;border:1px solid var(--line);border-radius:4px;background:transparent;text-align:right}
+.hint{font-size:13px;color:var(--mute)}
 .mini{border:1px solid var(--line);background:none;border-radius:4px;padding:6px 10px;min-height:36px;cursor:pointer;font-size:14px}
 .mini.done{color:var(--good);border-color:transparent}
 .protect{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
@@ -161,9 +165,10 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       <select id="preset" aria-label="Load an example order" style="padding:8px;border:1px solid var(--line);border-radius:4px;background:transparent">
         <option value="">Load example…</option>
         <option value="0">Phone accessories</option>
-        <option value="1">Two mugs and tea</option>
-        <option value="2">Apparel bundle</option>
+        <option value="1">Two mugs and tea (fragile)</option>
+        <option value="2">Apparel (soft, fits a mailer)</option>
         <option value="3">Home office (multi-box)</option>
+        <option value="4">Gallery shop (vase, statue, scarves)</option>
       </select>
     </div>
     <div class="row" style="margin:0 0 8px">
@@ -193,6 +198,12 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       <label><span>Side gap (<span class="uL">cm</span>)</span><input id="padding" type="number" step="0.5" min="0"></label>
       <label><span>Top &amp; bottom cushion (<span class="uL">cm</span>)</span><input id="cushion" type="number" step="0.5" min="0"></label>
       <label>Shipping distance (km)<input id="distance_km" type="number" step="50" min="0"></label>
+      <label><span>Clearance for fragile &amp; irregular (<span class="uL">cm</span>)</span><input id="clearance" type="number" step="0.5" min="0"></label>
+      <label><span>Soft items press down by (%)</span><input id="softc" type="number" step="5" min="0" max="60"></label>
+    </div>
+    <div class="opts" style="margin-top:10px">
+      <label class="chk"><input type="checkbox" id="dbl"> Box inside a box for orders with fragile items</label>
+      <label class="shp">gap between boxes <input id="dblgap" type="number" step="0.5" min="0"> <span class="uL">cm</span></label>
     </div>
     <details style="margin-top:12px"><summary>Rates and emission factors</summary>
       <div class="grid2" style="margin-top:8px">
@@ -216,11 +227,11 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
   <section class="panel">
     <details><summary>Carton catalog (<span id="nBoxes"></span> sizes, inner dimensions)</summary>
       <div class="scroll" style="margin-top:8px"><table>
-        <thead><tr><th>Name</th><th class="uLh">L cm</th><th class="uLh">W cm</th><th class="uLh">H cm</th><th>Cost</th><th class="uKh">Max kg</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Type</th><th class="uLh">L cm</th><th class="uLh">W cm</th><th class="uLh">H cm</th><th>Cost</th><th class="uKh">Max kg</th><th></th></tr></thead>
         <tbody id="boxes"></tbody>
       </table></div>
       <div class="row"><button class="btn ghost" id="addBox">+ Add carton</button><button class="btn ghost" id="resetBoxes">Reset catalog</button></div>
-      <p class="note">Sample sizes and prices; enter your supplier's.</p>
+      <p class="note">Sample sizes and prices; enter your supplier's. Poly mailers take soft items only; padded mailers take soft and rigid items; neither takes fragile, round or irregular items.</p>
     </details>
   </section>
 </div>
@@ -257,8 +268,11 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
         <label class="req"><span>Weight (<span class="uW">kg</span>)</span><input id="pf-weight" type="number" min="0" step="0.01" inputmode="decimal" required></label>
       </div>
       <div class="opts">
+        <label class="shp">Shape <select id="pf-shape"></select></label>
+        <label class="shp" id="pf-cwrap" hidden>presses down up to <input id="pf-compress" type="number" min="0" max="60" step="5"> %</label>
         <label class="chk"><input type="checkbox" id="pf-up"> Keep upright (this side up)</label>
       </div>
+      <p class="note" id="pf-shapehint" style="margin:6px 0 0"></p>
       <div class="opts"><span>Default wrap:</span>
         <span class="wraps" role="radiogroup" aria-label="Default wrap" id="pf-wrap"></span>
       </div>
@@ -281,13 +295,19 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 <script>
 {
 /* ENGINE:BEGIN — mirrors packopt/engine.py; tests/web_engine.test.mjs checks they agree */
-const DEF = {padding_cm:1,cushion_cm:1,bundle_wrap:"none",wraps:{},wall_thickness_cm:.4,dim_divisor:5000,ship_base:5,ship_per_kg:1.2,void_fill_per_litre:.02,board_gsm:550,co2_per_kg_board:.8,co2_per_kg_km:.00011,distance_km:500,min_support:.6,objective:"cost"};
-const DEF_BOXES = [["XS mailer",15,10,5,.25,2],["S mailer",22,16,6,.32,3],["Book box",32,23,8,.45,5],["Small cube",20,20,20,.55,10],["Shoe box",35,25,13,.6,10],["Medium flat",40,30,10,.65,12],["Medium",40,30,20,.85,18],["Medium tall",30,30,40,.95,18],["Large",50,40,30,1.25,25],["Large cube",45,45,45,1.45,25],["XL",60,40,40,1.65,30],["XXL",80,60,50,2.4,30]].map(([name,l,w,h,cost,max_weight])=>({name,l,w,h,cost,max_weight}));
+const DEF = {padding_cm:1,cushion_cm:1,bundle_wrap:"none",clearance_cm:2.5,soft_compress:.3,double_box:false,double_gap_cm:5,wraps:{},wall_thickness_cm:.4,dim_divisor:5000,ship_base:5,ship_per_kg:1.2,void_fill_per_litre:.02,board_gsm:550,co2_per_kg_board:.8,co2_per_kg_km:.00011,distance_km:500,min_support:.6,objective:"cost"};
+const DEF_BOXES = [["Poly mailer S",25,35,5,.12,2,"poly_mailer",.018,2.5],["Poly mailer L",40,50,8,.2,4,"poly_mailer",.035,2.5],["Padded mailer",22,32,4,.45,2,"padded_mailer",.06,1.1],
+  ["XS mailer box",15,10,5,.25,2],["S mailer box",22,16,6,.32,3],["Book box",32,23,8,.45,5],["Small cube",20,20,20,.55,10],["Shoe box",35,25,13,.6,10],["Medium flat",40,30,10,.65,12],["Medium",40,30,20,.85,18],["Medium tall",30,30,40,.95,18],["Large",50,40,30,1.25,25],["Large cube",45,45,45,1.45,25],["XL",60,40,40,1.65,30],["XXL",80,60,50,2.4,30]]
+  .map(([name,l,w,h,cost,max_weight,kind="box",material_kg=0,material_co2=0])=>({name,l,w,h,cost,max_weight,kind,material_kg,material_co2}));
+const SHAPES={rigid:"Rigid",soft:"Soft",round:"Round",fragile:"Fragile",irregular:"Irregular"};
+const ROUND_FILL=0.7853981633974483;
+const DOUBLE_NOTE="No box in the catalog can hold the inner box with the gap all round, so the order ships in a single box.";   // π/4: a cylinder fills this share of its bounding block
 const PRESETS = [
   [{name:"Phone case",l:18,w:10,h:2,weight:.1,qty:3},{name:"Charger",l:10,w:6,h:4,weight:.2,qty:1,wrap:"paper"},{name:"USB-C cable",l:12,w:12,h:3,weight:.08,qty:2}],
-  [{name:"Mug",l:12,w:9,h:10,weight:.35,qty:2,up:true,wrap:"bubble2"},{name:"Tea tin",l:8,w:8,h:12,weight:.2,qty:1,up:true,wrap:"paper"}],
-  [{name:"Folded tee",l:30,w:22,h:2,weight:.2,qty:3},{name:"Hoodie",l:32,w:26,h:6,weight:.6,qty:1},{name:"Cap",l:20,w:18,h:12,weight:.1,qty:1}],
-  [{name:"Monitor",l:70,w:45,h:15,weight:6,qty:1,wrap:"bubble"},{name:"Laptop",l:38,w:27,h:4,weight:2.2,qty:2,wrap:"bubble"},{name:"Dumbbell",l:30,w:12,h:12,weight:10,qty:2}]
+  [{name:"Mug",l:12,w:9,h:10,weight:.35,qty:2,up:true,wrap:"bubble2",shape:"fragile"},{name:"Tea tin",l:8,w:8,h:12,weight:.2,qty:1,up:true,wrap:"paper",shape:"round"}],
+  [{name:"Folded tee",l:30,w:22,h:2,weight:.2,qty:3,shape:"soft"},{name:"Hoodie",l:32,w:26,h:6,weight:.6,qty:1,shape:"soft"},{name:"Beanie",l:20,w:18,h:4,weight:.1,qty:1,shape:"soft"}],
+  [{name:"Monitor",l:70,w:45,h:15,weight:6,qty:1,wrap:"bubble"},{name:"Laptop",l:38,w:27,h:4,weight:2.2,qty:2,wrap:"bubble"},{name:"Dumbbell",l:30,w:12,h:12,weight:10,qty:2}],
+  [{name:"Clay vase",l:14,w:14,h:28,weight:1.1,qty:1,up:true,shape:"fragile"},{name:"Stone statue",l:18,w:14,h:32,weight:3.5,qty:1,up:true,shape:"irregular",wrap:"paper"},{name:"Linen scarf",l:30,w:20,h:3,weight:.15,qty:2,shape:"soft"}]
 ];
 const WRAPS={none:{label:"No wrap",short:"",t:0,af:0,kg:0,cost:0,co2:0},
   paper:{label:"Kraft paper wrap",short:"paper",t:.3,af:1.4,kg:.08,cost:.10,co2:1.1},
@@ -296,23 +316,32 @@ const WRAPS={none:{label:"No wrap",short:"",t:0,af:0,kg:0,cost:0,co2:0},
 function wrapsOf(s){const o=s.wraps||{},w={};for(const k in WRAPS)w[k]={...WRAPS[k],...(o[k]||{})};
   if(o.bubble&&o.bubble.t!=null&&!(o.bubble2&&o.bubble2.t!=null))w.bubble2.t=2*w.bubble.t;
   if(o.bubble&&o.bubble.cost!=null)w.bubble2.cost=w.bubble.cost;return w}
+const isMailer=b=>(b.kind||"box")!=="box";
 const pads=s=>[s.padding_cm,s.cushion_cm];
+const padsFor=(b,s)=>isMailer(b)?[0,0]:pads(s);   // a mailer wraps tightly: no gap, no cushion
+const noTop=it=>it.shape==="fragile"||it.shape==="irregular";
 const EPS=1e-6;
 const vol=i=>i.l*i.w*i.h;
-function orients(it){
+function baseOrients(it){
   const a=[it.l,it.w,it.h], set=new Map();
   const ps=it.up?[[0,1,2],[1,0,2]]:[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
   for(const p of ps){const o=[a[p[0]],a[p[1]],a[p[2]]];set.set(o.join(),o)}
-  return [...set.values()].sort((x,y)=>x[0]-y[0]||x[1]-y[1]||x[2]-y[2]);
+  return [...set.values()].sort(cmp);
+}
+function orients(it){   // allowed rotations; soft items may also be pressed down by soft_c
+  const base=baseOrients(it);if(!(it.soft_c>0))return base;
+  const k=1-it.soft_c,set=new Map(base.map(o=>[o.join(),o]));
+  for(const [l,w,h] of base){const o=[l,w,h*k];set.set(o.join(),o)}
+  return [...set.values()].sort(cmp);
 }
 const overlap=(r,x,y,z,l,w,h)=>x<r[0]+r[3]-EPS&&r[0]<x+l-EPS&&y<r[1]+r[4]-EPS&&r[1]<y+w-EPS&&z<r[2]+r[5]-EPS&&r[2]<z+h-EPS;
 const inside=(r,x,y,z)=>r[0]-EPS<x&&x<r[0]+r[3]-EPS&&r[1]-EPS<y&&y<r[1]+r[4]-EPS&&r[2]-EPS<z&&z<r[2]+r[5]-EPS;
-function support(raw,x,y,z,l,w){
+function support(raw,x,y,z,l,w){   // share of the base resting on items; -1 if it would rest on a no-top item
   if(z<EPS)return 1;let a=0;
-  for(const p of raw){if(Math.abs(p[2]+p[5]-z)<EPS){const ox=Math.min(x+l,p[0]+p[3])-Math.max(x,p[0]),oy=Math.min(y+w,p[1]+p[4])-Math.max(y,p[1]);if(ox>EPS&&oy>EPS)a+=ox*oy}}
+  for(const p of raw){if(Math.abs(p[2]+p[5]-z)<EPS){const ox=Math.min(x+l,p[0]+p[3])-Math.max(x,p[0]),oy=Math.min(y+w,p[1]+p[4])-Math.max(y,p[1]);if(ox>EPS&&oy>EPS){if(p[6])return -1;a+=ox*oy}}}
   return a/(l*w);
 }
-function packOnce(box,items,pad,minSup,partial){
+function packOnce(box,items,pad,minSup,partial,flip){
   const [ps,pt]=Array.isArray(pad)?pad:[pad,pad];
   const L=box.l-2*ps,W=box.w-2*ps,H=box.h-2*pt;
   if(Math.min(L,W,H)<=0)return{pl:[],un:items.slice(),wt:0};
@@ -320,7 +349,7 @@ function packOnce(box,items,pad,minSup,partial){
   for(let k=0;k<items.length;k++){
     const it=items[k];let best=null;
     if(wt+it.weight<=box.max_weight+EPS){
-      const os=orients(it),mn=Math.min(...os[0]);
+      const os=flip?orients(it).reverse():orients(it),mn=Math.min(it.l,it.w,it.h)*(1-(it.soft_c||0));
       for(const [px,py,pz] of pts){
         if(px+mn>L+EPS||py+mn>W+EPS||pz+mn>H+EPS)continue;
         const clear=px>=bx-EPS||py>=by-EPS||pz>=bz-EPS;   // nothing placed reaches here
@@ -336,7 +365,9 @@ function packOnce(box,items,pad,minSup,partial){
     }
     if(!best){un.push(it);if(!partial)return{pl,un:un.concat(items.slice(k+1)),wt};continue}
     const {x,y,z,l,w,h}=best;
-    raw.push([x,y,z,l,w,h]);pl.push({item:it.name,base:it.base,x:x+ps,y:y+ps,z:z+pt,l,w,h,wrap:it.wrap||"none",wt:it.wt||0,core:it.core,wcost:it.wcost||0,wco2:it.wco2||0});
+    raw.push([x,y,z,l,w,h,noTop(it)]);
+    const pressed=it.soft_c>0&&!baseOrients(it).some(o=>o[0]===l&&o[1]===w&&o[2]===h);
+    pl.push({item:it.name,base:it.base,x:x+ps,y:y+ps,z:z+pt,l,w,h,wrap:it.wrap||"none",wt:it.wt||0,core:it.core,wcost:it.wcost||0,wco2:it.wco2||0,shape:it.shape||"rigid",clr:it.clr||0,pressed});
     wt+=it.weight;bx=Math.max(bx,x+l);by=Math.max(by,y+w);bz=Math.max(bz,z+h);
     pts=pts.filter(p=>!(p[0]===x&&p[1]===y&&p[2]===z));
     const nw=[x,y,z,l,w,h];pts=pts.filter(p=>!inside(nw,...p));
@@ -357,18 +388,22 @@ function project(raw,pt,axis){   // slide a point toward the origin along one ax
 }
 const RESTART_MAX=40,RESTARTS=6;
 function* rand(seed){while(true){seed=seed*16807%2147483647;yield seed/2147483647}}
-function* orderings(items,restarts){
-  for(const key of ORDERS)yield items.slice().sort((a,b)=>cmp(key(b),key(a)));
-  if(restarts&&items.length<=RESTART_MAX)for(let k=0;k<RESTARTS;k++){
-    const g=rand(1234+7919*k),keys=items.map(i=>vol(i)*(0.7+0.6*g.next().value));
-    yield items.map((_,j)=>j).sort((p,q)=>keys[q]-keys[p]).map(j=>items[j]);
+const softLast=o=>o.filter(i=>!(i.soft_c>0)).concat(o.filter(i=>i.soft_c>0));   // soft items fill the gaps last
+function* orderings(items,restarts){   // [order, flip]: flip prefers the other rotation on ties
+  for(const key of ORDERS)yield[softLast(items.slice().sort((a,b)=>cmp(key(b),key(a)))),false];
+  if(restarts&&items.length<=RESTART_MAX){
+    for(const key of ORDERS)yield[softLast(items.slice().sort((a,b)=>cmp(key(b),key(a)))),true];
+    for(let k=0;k<RESTARTS;k++){
+      const g=rand(1234+7919*k),keys=items.map(i=>vol(i)*(0.7+0.6*g.next().value));
+      yield[softLast(items.map((_,j)=>j).sort((p,q)=>keys[q]-keys[p]).map(j=>items[j])),k%2===1];
+    }
   }
 }
 const ORDERS=[i=>[vol(i),Math.max(i.l,i.w,i.h)],i=>[Math.max(i.l,i.w,i.h),vol(i)],i=>{const s=[i.l,i.w,i.h].sort((a,b)=>a-b);return[s[1]*s[2],vol(i)]}];
 function pack(box,items,pad,minSup,partial){
   let best=null;
-  for(const ord of orderings(items,!partial)){
-    const r=packOnce(box,ord,pad,minSup,partial);
+  for(const [ord,flip] of orderings(items,!partial)){
+    const r=packOnce(box,ord,pad,minSup,partial,flip);
     if(!r.un.length)return r;
     const v=r.pl.reduce((s,p)=>s+p.l*p.w*p.h,0);
     if(!best||v>best.v)best={v,r};
@@ -376,28 +411,54 @@ function pack(box,items,pad,minSup,partial){
   return best.r;
 }
 const wrapTot=list=>[list.reduce((a,p)=>a+(p.wcost||0),0),list.reduce((a,p)=>a+(p.wco2||0),0)];
-function evaluate(b,wt,iv,s,wrap){   // depends only on the box and item totals: known before packing
-  const [wc,wco]=wrap||[0,0];
-  const t=s.wall_thickness_cm,oL=b.l+2*t,oW=b.w+2*t,oH=b.h+2*t;
-  const dim=oL*oW*oH/s.dim_divisor,bill=Math.max(wt,dim),voidL=Math.max(vol(b)-iv,0)/1000;
-  const board=((2*oL+2*oW+3.5)*(oH+oW))/1e4*s.board_gsm/1000;
+function evaluate(b,wt,iv,s,wrap,pl){   // cartons: known before packing; mailers: priced at their filled height
+  const [wc,wco]=wrap||[0,0],mail=isMailer(b);
+  const t=mail?.1:s.wall_thickness_cm;
+  let h=b.h;if(mail&&pl&&pl.length)h=Math.min(b.h,Math.max(...pl.map(p=>p.z+p.h)));
+  const oL=b.l+2*t,oW=b.w+2*t,oH=h+2*t;
+  const dim=oL*oW*oH/s.dim_divisor,bill=Math.max(wt,dim),voidL=mail?0:Math.max(vol(b)-iv,0)/1000;
+  let board,mat,co2b;
+  if(mail){board=0;mat=b.material_kg||0;co2b=mat*(b.material_co2||0)}
+  else{board=mat=((2*oL+2*oW+3.5)*(oH+oW))/1e4*s.board_gsm/1000;co2b=board*s.co2_per_kg_board}
   const fill=voidL*s.void_fill_per_litre,ship=s.ship_base+s.ship_per_kg*bill;
-  const co2b=board*s.co2_per_kg_board,co2t=bill*s.distance_km*s.co2_per_kg_km;
-  return{box:b.name,inner:[b.l,b.w,b.h],fill_ratio:iv/vol(b),void_l:voidL,actual:wt,dim,bill,dimApplies:dim>wt,board,
+  const co2t=bill*s.distance_km*s.co2_per_kg_km;
+  return{box:b.name,kind:b.kind||"box",inner:[b.l,b.w,b.h],outer:[oL,oW,oH],fill_ratio:iv/vol(b),void_l:voidL,actual:wt,dim,bill,dimApplies:dim>wt,board,mat,
     cost:{box:b.cost,fill,wrap:wc,ship,total:b.cost+fill+wc+ship},co2:{pack:co2b,wrap:wco,ship:co2t,total:co2b+wco+co2t}};
+}
+function double(i,o){   // an inner box packed inside an outer box
+  return{...i,outerBox:o.box,outer:o.outer,dim:o.dim,bill:o.bill,dimApplies:o.dimApplies,board:i.board+o.board,mat:i.mat+o.mat,void_l:i.void_l+o.void_l,innerVoid:i.void_l,
+    cost:{box:i.cost.box+o.cost.box,fill:i.cost.fill+o.cost.fill,wrap:i.cost.wrap,ship:o.cost.ship,total:i.cost.total-i.cost.ship+o.cost.total-o.cost.wrap},
+    co2:{pack:i.co2.pack+o.co2.pack,wrap:i.co2.wrap,ship:o.co2.ship,total:i.co2.total-i.co2.ship+o.co2.total-o.co2.wrap}};
+}
+function outerBox(ib,im,boxes,s,wt,ref){   // best catalog box holding the inner box with double_gap_cm all round
+  const g=s.double_gap_cm,t=s.wall_thickness_cm,od=[ib.l+2*t,ib.w+2*t,ib.h+2*t],need=od.map(d=>d+2*g).sort((a,b)=>a-b);
+  let best=null;
+  for(const o of boxes){
+    if(isMailer(o)||o===ib||wt>o.max_weight)continue;
+    const have=[o.l,o.w,o.h].sort((a,b)=>a-b);if(have.some((v,i)=>v+EPS<need[i]))continue;
+    const m=double(im,evaluate(o,wt,od[0]*od[1]*od[2],s,[0,0])),sc=objective(m,s,ref);
+    if(!best||sc<best.sc)best={sc,o,m};
+  }
+  return best;
 }
 const objective=(m,s,ref)=>s.objective==="co2"?m.co2.total:s.objective==="balanced"&&ref?m.cost.total/Math.max(ref[0],EPS)+m.co2.total/Math.max(ref[1],EPS):m.cost.total;
 const dimsFit=(b,items,[ps,pt])=>{const L=b.l-2*ps,W=b.w-2*ps,H=b.h-2*pt;return items.every(i=>orients(i).some(([l,w,h])=>l<=L+EPS&&w<=W+EPS&&h<=H+EPS))};
+const eligible=(b,pieces)=>b.kind==="poly_mailer"?pieces.every(i=>i.shape==="soft"):b.kind==="padded_mailer"?pieces.every(i=>i.shape==="soft"||i.shape==="rigid"):true;
 function expand(items,s){
   const out=[],seen={},W=wrapsOf(s);
   items.forEach((it,ix)=>{
-    const wp=W[it.wrap||"none"]||W.none,t=wp.t,area=2*(it.l*it.w+it.l*it.h+it.w*it.h)/1e4*wp.af,wkg=area*wp.kg;
+    const shape=it.shape||"rigid";let wrap=it.wrap||"none",auto=false;
+    if(shape==="fragile"&&(wrap==="none"||wrap==="paper")){wrap="bubble";auto=true}   // fragile items always get bubble wrap
+    const wp=W[wrap]||W.none,t=wp.t,area=2*(it.l*it.w+it.l*it.h+it.w*it.h)/1e4*wp.af,wkg=area*wp.kg;
+    const clr=shape==="fragile"||shape==="irregular"?s.clearance_cm:0;
+    let soft_c=0;if(shape==="soft"){soft_c=it.compress==null?s.soft_compress:it.compress;soft_c=Math.min(Math.max(soft_c,0),.6)}
+    const wl=it.l+2*t,ww=it.w+2*t,wh=it.h+2*t,fv=wl*ww*wh*(shape==="round"?ROUND_FILL:1);
     for(let i=0;i<it.qty;i++){let nm=it.name+(it.qty>1?` #${i+1}`:"");seen[nm]=(seen[nm]||0)+1;if(seen[nm]>1)nm+=` (${seen[nm]})`;
-      out.push({...it,name:nm,base:ix,qty:1,l:it.l+2*t,w:it.w+2*t,h:it.h+2*t,weight:it.weight+wkg,wrap:it.wrap||"none",wt:t,core:[it.l,it.w,it.h],wcost:area*wp.cost,wco2:wkg*wp.co2})}});
+      out.push({...it,name:nm,base:ix,qty:1,l:wl+2*clr,w:ww+2*clr,h:wh+2*clr,weight:it.weight+wkg,wrap,wrapAuto:auto,wt:t,core:[it.l,it.w,it.h],wcost:area*wp.cost,wco2:wkg*wp.co2,shape,soft_c,clr,fill_vol:fv})}});
   return out.sort((a,b)=>cmp([vol(b),Math.max(b.l,b.w,b.h),b.weight],[vol(a),Math.max(a.l,a.w,a.h),a.weight]));
 }
 const POSX=["left","centre","right"],POSY=["back","middle","front"];
-function pose(p){const [l,w,h]=p.core,ph=p.h-2*p.wt;if(Math.abs(ph-Math.min(l,w,h))<1e-6)return"lying flat";if(Math.abs(ph-h)<1e-6)return"upright";return"on its side"}
+function pose(p){if(p.pressed)return"pressed flat";const [l,w,h]=p.core,ph=p.h-2*p.wt-2*(p.clr||0);if(Math.abs(ph-Math.min(l,w,h))<1e-6)return"lying flat";if(Math.abs(ph-h)<1e-6)return"upright";return"on its side"}
 function layerLines(pl,ox,oy,oz,L,W,fmtLen){
   const zs=[...new Set(pl.map(p=>Math.round(p.z*10)/10))].sort((a,b)=>a-b);
   return zs.map((z,i)=>{
@@ -406,11 +467,14 @@ function layerLines(pl,ox,oy,oz,L,W,fmtLen){
       return`${p.item} ${pose(p)} at ${POSY[Math.min(cy*3|0,2)]}-${POSX[Math.min(cx*3|0,2)]}`});
     return`${i?`layer ${i+1} (${fmtLen(z-oz)} up)`:"bottom layer"}: ${row.join("; ")}`});
 }
-function instructions(box,pl,m,s,fmtLen,bundle){
-  const W=wrapsOf(s),out=[];
-  if(s.cushion_cm>0)out.push(`Lay a ${fmtLen(s.cushion_cm)} cushion layer on the bottom of the box.`);
+function instructions(box,pl,m,s,fmtLen,bundle,outer){
+  const W=wrapsOf(s),out=[],cushion=padsFor(box,s)[1];
+  if(cushion>0)out.push(`Lay a ${fmtLen(cushion)} cushion layer on the bottom of the box.`);
   const g=new Map();for(const p of pl)if(p.wrap!=="none"){const k=p.wrap+"|"+p.item.split(" #")[0];g.set(k,(g.get(k)||0)+1)}
-  for(const [k,n] of g){const [w,base]=k.split("|");out.push(`Wrap ${base}${n>1?" ×"+n:""} in ${W[w].label.toLowerCase()}.`)}
+  for(const [k,n] of g){const [w,base]=k.split("|");const why=pl.some(q=>q.shape==="fragile"&&q.item.split(" #")[0]===base)?" (fragile items always get bubble wrap)":"";
+    out.push(`Wrap ${base}${n>1?" ×"+n:""} in ${W[w].label.toLowerCase()}${why}.`)}
+  const careful=[...new Set(pl.filter(p=>p.clr>0).map(p=>p.item.split(" #")[0]))].sort();
+  if(careful.length)out.push(`Keep ${careful.join(", ")} at least ${fmtLen(Math.max(...pl.map(p=>p.clr||0)))} from the walls and from other items, fill that space with cushioning, and put nothing on top.`);
   if(bundle){
     const b=bundle,t=b.t,where=`${POSY[Math.min((b.y+b.w/2)/box.w*3|0,2)]}-${POSX[Math.min((b.x+b.l/2)/box.l*3|0,2)]}`;
     const dimTxt=a=>a.map(v=>r1(toU(v))).join("×")+" "+uL();
@@ -418,9 +482,12 @@ function instructions(box,pl,m,s,fmtLen,bundle){
     else out.push(`Stack the items into one block (about ${dimTxt([b.l-2*t,b.w-2*t,b.h-2*t])}), ${layerLines(pl,b.x+t,b.y+t,b.z+t,b.l-2*t,b.w-2*t,fmtLen).join("; then ")}.`);
     out.push(`Wrap the whole block in ${W[b.wrap].label.toLowerCase()}, then tape it closed.`);
     out.push(`Set the wrapped bundle in the box, ${where}, ${b.side?"turned on its side":"this way up"}.`);
-  }else layerLines(pl,0,0,s.cushion_cm,box.l,box.w,fmtLen).forEach(x=>out.push(x[0].toUpperCase()+x.slice(1)+"."));
-  if(m.void_l>.05)out.push(`Keep the pieces together and fill the remaining gaps (about ${Math.round(m.void_l)} L) with paper void fill so nothing can shift.`);
-  out.push(s.cushion_cm>0?`Add a ${fmtLen(s.cushion_cm)} cushion on top, then close and tape.`:"Close and tape.");
+  }else layerLines(pl,0,0,cushion,box.l,box.w,fmtLen).forEach(x=>out.push(x[0].toUpperCase()+x.slice(1)+"."));
+  if(isMailer(box)){out.push("Press out the air and seal the mailer.");return out}
+  const v=m.innerVoid??m.void_l;
+  if(v>.05)out.push(`Keep the pieces together and fill the remaining gaps (about ${Math.round(v)} L) with paper void fill so nothing can shift.`);
+  out.push(cushion>0?`Add a ${fmtLen(cushion)} cushion on top, then close and tape.`:"Close and tape.");
+  if(outer)out.push(`Put the closed box inside the ${outer.name} box on a ${fmtLen(s.double_gap_cm)} cushion, fill the ${fmtLen(s.double_gap_cm)} gap on every side and on top, then close and tape.`);
   return out;
 }
 function makeBundle(flat,s){
@@ -431,8 +498,8 @@ function makeBundle(flat,s){
   if(!up){const o=[0,1,2].sort((a,b)=>d[b]-d[a]);pl=pl.map(q=>{const P=[q.x,q.y,q.z],S=[q.l,q.w,q.h];return{...q,x:P[o[0]],y:P[o[1]],z:P[o[2]],l:S[o[0]],w:S[o[1]],h:S[o[2]]}});d=o.map(a=>d[a])}
   const t=wp.t,area=2*(d[0]*d[1]+d[0]*d[2]+d[1]*d[2])/1e4*wp.af,wkg=area*wp.kg;
   const info={wrap:s.bundle_wrap,t,core:d,cost:area*wp.cost,co2:wkg*wp.co2};
-  const unit={name:"Bundle",base:-1,l:d[0]+2*t,w:d[1]+2*t,h:d[2]+2*t,weight:r.wt+wkg,qty:1,up,wrap:s.bundle_wrap,wt:t,core:d,
-    wcost:info.cost+flat.reduce((a,i)=>a+i.wcost,0),wco2:info.co2+flat.reduce((a,i)=>a+i.wco2,0)};
+  const unit={name:"Bundle",base:-1,l:d[0]+2*t,w:d[1]+2*t,h:d[2]+2*t,weight:r.wt+wkg,qty:1,up,wrap:s.bundle_wrap,wt:t,core:d,shape:"bundle",soft_c:0,clr:0,
+    fill_vol:(d[0]+2*t)*(d[1]+2*t)*(d[2]+2*t),wcost:info.cost+flat.reduce((a,i)=>a+i.wcost,0),wco2:info.co2+flat.reduce((a,i)=>a+i.wco2,0)};
   return{unit,inner:pl,info};
 }
 const PERMS=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
@@ -442,52 +509,69 @@ function unbundle(c,B){
   const pl=B.inner.map(q=>{const P=[q.x,q.y,q.z],S=[q.l,q.w,q.h];return{...q,x:p.x+t+P[perm[0]],y:p.y+t+P[perm[1]],z:p.z+t+P[perm[2]],l:S[perm[0]],w:S[perm[1]],h:S[perm[2]]}});
   return{...c,pl,bundle:{x:p.x,y:p.y,z:p.z,l:p.l,w:p.w,h:p.h,wrap,t,side:perm[2]!==2,build:core}};
 }
-function customCost(l,w,h,boxes){const A=b=>2*(b.l*b.w+b.l*b.h+b.w*b.h);const rate=boxes.reduce((s,b)=>s+b.cost/A(b),0)/boxes.length;return rate*2*(l*w+l*h+w*h)*1.15}
+function customCost(l,w,h,boxes){const A=b=>2*(b.l*b.w+b.l*b.h+b.w*b.h);const c=boxes.filter(b=>!isMailer(b)),cs=c.length?c:boxes;const rate=cs.reduce((s,b)=>s+b.cost/A(b),0)/cs.length;return rate*2*(l*w+l*h+w*h)*1.15}
 const TOP_N=5;
 function optimize(items,boxes,s,currentName){
   const pieces=expand(items,s);let flat=pieces,B=null;
   if(s.bundle_wrap&&s.bundle_wrap!=="none"&&pieces.length){B=makeBundle(pieces,s);flat=[B.unit]}
   const fin=c=>B&&c.pl.length?unbundle(c,B):c;
-  const iv=flat.reduce((a,i)=>a+vol(i),0),tw=flat.reduce((a,i)=>a+i.weight,0);
-  // Every box's cost and CO2e is known before packing: try best-first, stop after TOP_N fits.
-  const wt0=wrapTot(flat),pre=[];
-  for(const b of boxes){
-    if(vol(b)<iv||tw>b.max_weight||!dimsFit(b,flat,pads(s)))continue;
+  const iv=flat.reduce((a,i)=>a+i.fill_vol,0),minV=flat.reduce((a,i)=>a+vol(i)*(1-(i.soft_c||0)),0),tw=flat.reduce((a,i)=>a+i.weight,0);
+  const dbl=!!s.double_box&&pieces.some(i=>i.shape==="fragile");
+  const ok=boxes.filter(b=>eligible(b,pieces));
+  const wt0=wrapTot(flat);let pre=[];
+  for(const b of ok){
+    if(vol(b)<minV||tw>b.max_weight||!dimsFit(b,flat,padsFor(b,s)))continue;
     pre.push({b,m:evaluate(b,tw,iv,s,wt0)});
   }
-  const ref=pre.length?[Math.min(...pre.map(x=>x.m.cost.total)),Math.min(...pre.map(x=>x.m.co2.total))]:null;
+  const refOf=list=>list.length?[Math.min(...list.map(x=>x.m.cost.total)),Math.min(...list.map(x=>x.m.co2.total))]:null;
+  let doubleNote="",dblOn=dbl;
+  if(dbl){const r0=refOf(pre),kept=pre.map(x=>{const o=outerBox(x.b,x.m,boxes,s,tw,r0);return o?{b:x.b,m:o.m,outer:o.o}:null}).filter(Boolean);
+    if(kept.length||!pre.length)pre=kept;
+    else{dblOn=false;doubleNote=DOUBLE_NOTE}}
+  const ref=refOf(pre);
   pre.sort((x,y)=>objective(x.m,s,ref)-objective(y.m,s,ref));
-  const cands=[];let attempts=0;
-  for(const {b,m} of pre){
+  let cands=[],attempts=0;
+  for(const {b,m,outer} of pre){   // cartons: price exact before packing, stop after TOP_N fits
+    if(isMailer(b))continue;
     attempts++;
-    const r=pack(b,flat,pads(s),s.min_support,false);
+    const r=pack(b,flat,padsFor(b,s),s.min_support,false);
     if(r.un.length)continue;
-    cands.push(fin({box:b,pl:r.pl,m}));
+    cands.push(fin({box:b,pl:r.pl,m,outer}));
     if(cands.length>=TOP_N)break;
   }
+  for(const {b} of pre){   // mailers: billed at filled height, so pack every eligible one
+    if(!isMailer(b))continue;
+    attempts++;
+    const r=pack(b,flat,[0,0],s.min_support,false);
+    if(r.un.length)continue;
+    cands.push(fin({box:b,pl:r.pl,m:evaluate(b,r.wt,iv,s,wt0,r.pl)}));
+  }
+  cands=cands.map((c,i)=>({c,i})).sort((x,y)=>objective(x.c.m,s,ref)-objective(y.c.m,s,ref)||x.i-y.i).map(x=>x.c).slice(0,TOP_N);
+  if(dblOn&&!cands.length)return{...optimize(items,boxes,{...s,double_box:false},currentName),doubleNote:DOUBLE_NOTE};   // no inner box with an outer box fits: ship single-boxed
   let custom=null;
   if(flat.length){
     const probe={name:"probe",l:1000,w:1000,h:1000,cost:0,max_weight:1e9};
     const r=pack(probe,flat,0,s.min_support,false);
     if(!r.un.length){
       const [ps,pt]=pads(s),d=[Math.max(...r.pl.map(p=>p.x+p.l))+2*ps,Math.max(...r.pl.map(p=>p.y+p.w))+2*ps,Math.max(...r.pl.map(p=>p.z+p.h))+2*pt].map(v=>Math.round(v*10)/10);
-      const cb={name:"Custom size",l:d[0],w:d[1],h:d[2],cost:customCost(...d,boxes),max_weight:1e9,custom:true};
+      const cb={name:"Custom size",l:d[0],w:d[1],h:d[2],cost:customCost(...d,boxes),max_weight:1e9,custom:true,kind:"box"};
       const cpl=r.pl.map(p=>({...p,x:p.x+ps,y:p.y+ps,z:p.z+pt}));
-      custom=fin({box:cb,pl:cpl,m:evaluate(cb,r.wt,iv,s,wrapTot(cpl))});
+      let m=evaluate(cb,r.wt,iv,s,wrapTot(cpl)),outer=null;
+      if(dblOn){const o=outerBox(cb,m,boxes,s,tw,ref);if(o){m=o.m;outer=o.o}}
+      custom=fin({box:cb,pl:cpl,m,outer});
     }
   }
-
   let multi=null,bundleNote="";
   if(!cands.length&&flat.length){
     if(B){bundleNote="The wrapped bundle is bigger than every carton, so the items are split across cartons without the bundle wrap.";s={...s,bundle_wrap:"none"}}
     let rem=pieces.slice();multi=[];let guard=0;
     while(rem.length&&guard++<50){
       let best=null;
-      for(const b of boxes){
-        const r=pack(b,rem,pads(s),s.min_support,true);
+      for(const b of ok){
+        const r=pack(b,rem,padsFor(b,s),s.min_support,true);
         if(!r.pl.length)continue;
-        const names=new Set(r.pl.map(p=>p.item)),v=rem.filter(i=>names.has(i.name)).reduce((a,i)=>a+vol(i),0);
-        const m=evaluate(b,r.wt,v,s,wrapTot(r.pl));
+        const names=new Set(r.pl.map(p=>p.item)),v=rem.filter(i=>names.has(i.name)).reduce((a,i)=>a+i.fill_vol,0);
+        const m=evaluate(b,r.wt,v,s,wrapTot(r.pl),r.pl);
         const sc=r.un.length?objective(m,s)/v:-1e9+objective(m,s);
         if(!best||sc<best.sc)best={sc,box:b,pl:r.pl,m,names};
       }
@@ -497,13 +581,14 @@ function optimize(items,boxes,s,currentName){
   }
   let current=null;
   const cb=boxes.find(b=>b.name===currentName);
-  if(cb){
-    const m=evaluate(cb,tw,iv,s,wt0),hit=cands.find(c=>c.box===cb);
-    if(hit)current={...hit,fits:true};
-    else{const ok=vol(cb)>=iv&&tw<=cb.max_weight&&dimsFit(cb,flat,pads(s));const r=ok?pack(cb,flat,pads(s),s.min_support,false):{un:[1],pl:[]};
-      current=fin({box:cb,fits:!r.un.length,pl:r.un.length?[]:r.pl,m})}
+  if(cb){   // the box used today, as a single box
+    const cp=padsFor(cb,s),hit=cands.find(c=>c.box===cb);
+    let fits=vol(cb)>=minV&&tw<=cb.max_weight&&eligible(cb,pieces)&&dimsFit(cb,flat,cp),r=null;
+    if(fits&&(!hit||isMailer(cb))){r=pack(cb,flat,cp,s.min_support,false);if(!hit)fits=!r.un.length}
+    const m=evaluate(cb,tw,iv,s,wt0,fits&&isMailer(cb)?r.pl:null);
+    current=hit?{...hit,m,outer:null,fits:true}:fin({box:cb,fits,pl:fits?r.pl:[],m});
   }
-  return{flat:pieces,iv,tw,cands,custom,multi,current,bundleNote,bundled:!!B,search:{possible:pre.length,packed:attempts}};
+  return{flat:pieces,iv,tw,cands,custom,multi,current,bundleNote,doubleNote,bundled:!!B,search:{possible:pre.length,packed:attempts}};
 }
 
 /* ENGINE:END */
@@ -512,7 +597,12 @@ const KEY="packopt.v1";
 let st;
 try{st=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){st=null}
 if(!st||!Array.isArray(st.items))st={items:PRESETS[0].map(o=>({...o})),boxes:DEF_BOXES.map(b=>({...b})),s:{...DEF},current:"Medium",units:"metric",orders:2000};
-st.s={...DEF,...st.s};st.items.forEach(it=>{if(!it.wrap)it.wrap="none"});
+st.s={...DEF,...st.s};st.items.forEach(it=>{if(!it.wrap)it.wrap="none";if(!it.shape)it.shape="rigid"});
+if(Array.isArray(st.boxes)&&st.boxes.every(b=>!b.kind)){   // catalog saved before mailers existed
+  if(st.boxes[0]&&st.boxes[0].name==="XS mailer"&&st.boxes[1]&&st.boxes[1].name==="S mailer"){
+    st.boxes=DEF_BOXES.map(b=>({...b}));if(st.current==="XS mailer"||st.current==="S mailer")st.current+=" box";
+  }else st.boxes.forEach(b=>{b.kind="box"});
+}
 let view={kind:"best",idx:0};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 const IN=2.54,LB=0.45359237;
@@ -537,6 +627,9 @@ function renderItems(){
     <td><input type="number" id="it-${i}-qty" min="1" step="1" value="${it.qty}" aria-label="Quantity"></td>
     <td><button class="x" data-del="${i}" aria-label="Remove item">×</button></td></tr>
     <tr class="sub"><td colspan="7"><div class="opts">
+      <label class="shp">Shape <select id="it-${i}-shape">${[["rigid","Rigid"],["soft","Soft"],["round","Round"],["fragile","Fragile"],["irregular","Irregular"]].map(([v,t])=>`<option value="${v}"${(it.shape||"rigid")===v?" selected":""}>${t}</option>`).join("")}</select></label>
+      ${it.shape==="soft"?`<label class="shp">presses down up to <input type="number" id="it-${i}-compress" min="0" max="60" step="5" value="${Math.round((it.compress??st.s.soft_compress)*100)}">%</label>`:""}
+      ${it.shape==="fragile"?`<span class="hint">bubble wrap, ${fmtCm(st.s.clearance_cm)} clearance, nothing on top</span>`:it.shape==="irregular"?`<span class="hint">${fmtCm(st.s.clearance_cm)} clearance, nothing on top</span>`:""}
       <label class="chk"><input type="checkbox" id="it-${i}-up" ${it.up?"checked":""}> Keep upright</label>
       <button type="button" class="mini" data-save="${i}">Save product</button>
       <span class="wraps" role="radiogroup" aria-label="Protective wrap for ${esc(it.name)}">${[["none","No wrap"],["paper","Paper"],["bubble","Bubble"],["bubble2","Bubble ×2"]].map(([v,t])=>`<button type="button" role="radio" aria-checked="${(it.wrap||"none")===v}" data-wrap="${i}" data-v="${v}" class="${(it.wrap||"none")===v?"on":""}">${t}</button>`).join("")}</span>
@@ -549,6 +642,7 @@ function renderBoxes(){
   $("nBoxes").textContent=st.boxes.length;
   $("boxes").innerHTML=st.boxes.map((b,i)=>`<tr>
     <td><input type="text" id="bx-${i}-name" value="${esc(b.name)}" aria-label="Carton name"></td>
+    <td><select id="bx-${i}-kind" aria-label="Type">${[["box","Box"],["poly_mailer","Poly mailer"],["padded_mailer","Padded mailer"]].map(([v,t])=>`<option value="${v}"${(b.kind||"box")===v?" selected":""}>${t}</option>`).join("")}</select></td>
     ${["l","w","h"].map(k=>`<td><input type="number" id="bx-${i}-${k}" min="1" step="0.5" value="${r1(toU(b[k]))}"></td>`).join("")}
     <td><input type="number" id="bx-${i}-cost" min="0" step="0.05" value="${b.cost}"></td>
     <td><input type="number" id="bx-${i}-max_weight" min="0" step="1" value="${r1(toW(b.max_weight))}"></td>
@@ -559,6 +653,7 @@ function renderBoxes(){
 function renderSettings(){
   for(const k of ["ship_base","ship_per_kg","dim_divisor","void_fill_per_litre","board_gsm","co2_per_kg_board","co2_per_kg_km","min_support","distance_km"])$(k).value=st.s[k];
   $("padding").value=r1(toU(st.s.padding_cm));$("cushion").value=r1(toU(st.s.cushion_cm));
+  $("clearance").value=r1(toU(st.s.clearance_cm));$("softc").value=Math.round(st.s.soft_compress*100);$("dbl").checked=!!st.s.double_box;$("dblgap").value=r1(toU(st.s.double_gap_cm));
   const W=wrapsOf(st.s);$("wp-paper-t").value=r1(toU(W.paper.t));$("wp-paper-cost").value=W.paper.cost;$("wp-bubble-t").value=r1(toU(W.bubble.t));$("wp-bubble-cost").value=W.bubble.cost;$("objective").value=st.s.objective;
   document.querySelectorAll("#unitSeg button").forEach(b=>b.classList.toggle("on",b.dataset.u===st.units));
 }
@@ -582,12 +677,13 @@ function draw(){
   let g=`<defs><pattern id="bub" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2.6" style="fill:#ffffff;fill-opacity:.6;stroke:#6fa8bf;stroke-opacity:.7;stroke-width:.8"/></pattern>
     <pattern id="cush" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3" style="fill:#ffffff;fill-opacity:.5;stroke:#9a8a72;stroke-opacity:.45;stroke-width:.8"/></pattern></defs>`;
   // carton back walls and floor
-  const kr="fill:var(--kraft);stroke:color-mix(in srgb,var(--kraft) 55%,black);stroke-width:1";
+  const bag=isMailer(box),bagCol=box.kind==="poly_mailer"?"#b9c3cf":"#e3cfa6";
+  const kr=bag?`fill:${bagCol};stroke:color-mix(in srgb,${bagCol} 55%,black);stroke-width:1`:"fill:var(--kraft);stroke:color-mix(in srgb,var(--kraft) 55%,black);stroke-width:1";
   g+=poly([Q(0,0,0),Q(L,0,0),Q(L,Wd,0),Q(0,Wd,0)],kr+";fill-opacity:.55");
   g+=poly([Q(0,0,0),Q(L,0,0),Q(L,0,Hh),Q(0,0,Hh)],kr+";fill-opacity:.8");
   g+=poly([Q(0,0,0),Q(0,Wd,0),Q(0,Wd,Hh),Q(0,0,Hh)],kr+";fill-opacity:.95");
   // corrugation hint on back walls
-  for(let i=1;i<14;i++){const x=L*i/14;g+=`<line x1="${Q(x,0,0).split(",")[0]}" y1="${Q(x,0,0).split(",")[1]}" x2="${Q(x,0,Hh).split(",")[0]}" y2="${Q(x,0,Hh).split(",")[1]}" style="stroke:color-mix(in srgb,var(--kraft) 70%,black);stroke-opacity:.18"/>`}
+  if(!bag)for(let i=1;i<14;i++){const x=L*i/14;g+=`<line x1="${Q(x,0,0).split(",")[0]}" y1="${Q(x,0,0).split(",")[1]}" x2="${Q(x,0,Hh).split(",")[0]}" y2="${Q(x,0,Hh).split(",")[1]}" style="stroke:color-mix(in srgb,var(--kraft) 70%,black);stroke-opacity:.18"/>`}
   // bottom cushion
   const ct=shown.cushion||0;
   if(ct>0){
@@ -603,8 +699,25 @@ function draw(){
     poly([Q(x,y+w,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],`fill:${front};${edge}`)+(over?poly([Q(x,y+w,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],over):"")
    +poly([Q(x+l,y,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x+l,y,z+h)],`fill:${side};${edge}`)+(over?poly([Q(x+l,y,z),Q(x+l,y+w,z),Q(x+l,y+w,z+h),Q(x+l,y,z+h)],over):"")
    +poly([Q(x,y,z+h),Q(x+l,y,z+h),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],`fill:${top};${edge}`)+(over?poly([Q(x,y,z+h),Q(x+l,y,z+h),Q(x+l,y+w,z+h),Q(x,y+w,z+h)],over):"");
-  for(const p of items){
+  const cyl=(cx,cy,z,r,h,col,edge,shell)=>{   // upright cylinder seen from the front-right
+    const N=28,ang=[...Array(N).keys()].map(i=>i/N*2*Math.PI),pt=(a,zz)=>Q(cx+r*Math.cos(a),cy+r*Math.sin(a),zz);let o="";
+    const segs=ang.map((a,i)=>({a,b:ang[(i+1)%N]||2*Math.PI,m:(a+(ang[(i+1)%N]||2*Math.PI))/2})).filter(sg=>Math.cos(sg.m)+Math.sin(sg.m)>0).sort((p,q)=>(Math.cos(p.m)+Math.sin(p.m))-(Math.cos(q.m)+Math.sin(q.m)));
+    for(const sg of segs){const lit=Math.round(40+30*Math.cos(sg.m-Math.PI/4));
+      o+=poly([pt(sg.a,z),pt(sg.b,z),pt(sg.b,z+h),pt(sg.a,z+h)],shell?`fill:${shell};stroke:none`:`fill:color-mix(in srgb,${col} ${100-lit/3|0}%,black);stroke:none`)}
+    o+=poly(ang.map(a=>pt(a,z+h)),shell?`fill:${shell};${edge}`:`fill:color-mix(in srgb,${col} 70%,white);${edge}`);
+    if(shell)o+=poly(ang.map(a=>pt(a,z+h)),"fill:url(#bub);stroke:none");
+    return o;
+  };
+  for(const p0 of items){
+    const c0=p0.clr||0;
+    if(c0>0)g+=`<polygon points="${[Q(p0.x,p0.y,p0.z),Q(p0.x+p0.l,p0.y,p0.z),Q(p0.x+p0.l,p0.y+p0.w,p0.z),Q(p0.x,p0.y+p0.w,p0.z)].join(" ")}" style="fill:color-mix(in srgb,var(--tape) 8%,transparent);stroke:var(--tape);stroke-width:1.2;stroke-dasharray:5 4"/>`;
+    const p={...p0,x:p0.x+c0,y:p0.y+c0,z:p0.z+c0,l:p0.l-2*c0,w:p0.w-2*c0,h:p0.h-2*c0};
     const col=COLORS[(p.base??0)%COLORS.length],{x,y,z,l,w,h}=p,t=p.wt||0;
+    if(p.shape==="round"&&Math.abs(l-w)<1e-6&&Math.abs((h-2*t)-p.core[2])<1e-6){
+      const r=l/2;g+=cyl(x+r,y+r,z+t,r-t,h-2*t,col,"stroke:color-mix(in srgb,"+col+" 50%,black);stroke-width:1");
+      if(t>0)g+=cyl(x+r,y+r,z,r,h,col,`stroke:${col};stroke-width:1.4`,p.wrap==="paper"?"rgba(234,217,184,.7)":"rgba(207,233,243,.45)");
+      continue;
+    }
     const e="stroke:color-mix(in srgb,"+col+" 50%,black);stroke-width:1;stroke-linejoin:round";
     if(p.wrap==="paper"){
       g+=cube(x,y,z,l,w,h,"#ead9b8","#d8c39a","#f3e6cc",`stroke:${col};stroke-width:2;stroke-linejoin:round`);
@@ -627,6 +740,8 @@ function draw(){
   const ln=(a,b,extra="")=>{const[p1,p2]=[a.split(","),b.split(",")];return`<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" style="${fe}${extra}"/>`};
   g+=ln(Q(L,Wd,0),Q(L,Wd,Hh),";stroke-dasharray:5 4");g+=ln(Q(L,0,0),Q(L,Wd,0));g+=ln(Q(0,Wd,0),Q(L,Wd,0));
   g+=`<polyline points="${[Q(0,0,Hh),Q(L,0,Hh),Q(L,Wd,Hh),Q(0,Wd,Hh),Q(0,0,Hh)].join(" ")}" style="${fe}"/>`;
+  if(bag)g+=`<text x="${+Q(L,0,Hh).split(",")[0]+10}" y="${+Q(L,0,Hh).split(",")[1]-6}" text-anchor="start">${box.kind==="poly_mailer"?"poly mailer":"padded mailer"}</text>`;
+  if(shown.outer)g+=`<text x="${Q(L,Wd,0).split(",")[0]}" y="${+Q(L,Wd,0).split(",")[1]+40}" text-anchor="middle">inside the ${esc(shown.outer.name)}</text>`;
   // dimension labels
   const mid=(a,b)=>{const p=a.split(",").map(Number),q=b.split(",").map(Number);return[(p[0]+q[0])/2,(p[1]+q[1])/2]};
   const t=(pt,txt,dx,dy,anc)=>`<text x="${pt[0]+dx}" y="${pt[1]+dy}" text-anchor="${anc}">${txt}</text>`;
@@ -662,25 +777,28 @@ function render(){
   if(!multi&&view.kind==="multi")view={kind:"best",idx:0};
   if(multi&&view.kind!=="multi")view={kind:"multi",idx:0};
   const sel=pick();
-  shown=sel?{box:sel.box,pl:sel.pl,cushion:st.s.cushion_cm,bundle:sel.bundle}:null;
+  shown=sel?{box:sel.box,pl:sel.pl,cushion:padsFor(sel.box,st.s)[1],bundle:sel.bundle,outer:sel.outer}:null;
   const best=R.cands[0];
   if(R.multi&&R.multi.error){$("rTitle").textContent="Too big for every carton";$("rTag").innerHTML=`<span class="tag">Check</span>`;$("kpis").innerHTML=`<p class="note">These items are larger or heavier than any carton in the catalog: ${esc(R.multi.error.join(", "))}. Add a bigger carton below.</p>`;shown=null}
   else{
-    $("rTitle").textContent=sel.today?`Today: the ${sel.box.name}`:multi?`Split into ${R.multi.length} cartons`:sel.box.custom?`Custom ${dims(sel.box)}`:`Use the ${sel.box.name}`;
+    const inOuter=sel.outer?` inside the ${sel.outer.name}`:"";
+    $("rTitle").textContent=sel.today?`Today: the ${sel.box.name}`:multi?(R.multi.length>1?`Split into ${R.multi.length} parcels`:`Ship as one parcel`):sel.box.custom?`Custom ${dims(sel.box)}${inOuter}`:`Use the ${sel.box.name}${inOuter}`;
     $("rTag").innerHTML=sel===best?`<span class="tag">Best ${st.s.objective==="co2"?"for carbon":st.s.objective==="balanced"?"balance":"value"}</span>`:sel.box.custom?`<span class="tag" style="background:var(--ink);color:var(--paper)">Made to measure</span>`:"";
     const m=multi?sumM(R.multi.map(x=>x.m)):sel.m;
     $("kpis").innerHTML=[
-      [`${money(m.cost.total)}`,`total per parcel · box ${money(m.cost.box)}${m.cost.wrap>.004?`, wrap ${money(m.cost.wrap)}`:""}, fill ${money(m.cost.fill)}, ship ${money(m.cost.ship)}`],
-      [`${Math.round((multi?R.iv/R.multi.reduce((a,x)=>a+vol(x.box),0):m.fill_ratio)*100)}%`,`of the carton filled · ${r1(m.void_l)} L empty`],
+      [`${money(m.cost.total)}`,`total per parcel · ${sel&&sel.outer?"boxes":"box"} ${money(m.cost.box)}${m.cost.wrap>.004?`, wrap ${money(m.cost.wrap)}`:""}, fill ${money(m.cost.fill)}, ship ${money(m.cost.ship)}`],
+      [`${Math.round((multi?R.iv/R.multi.reduce((a,x)=>a+vol(x.box),0):m.fill_ratio)*100)}%`,!multi&&isMailer(sel.box)?`of the mailer · it closes around the items, no void fill`:`of the ${sel.outer?"inner box":"carton"} filled · ${r1(m.void_l)} L empty${sel.outer?" incl. the gap between boxes":""}`],
       [`${r2(toW(m.bill))} ${uW()}`,`billable weight${(multi?R.multi.some(x=>x.m.dimApplies):m.dimApplies)?" · DIM weight applies":""} · actual ${r2(toW(R.tw))}`],
-      [`${r2(m.co2.total)} kg`,`CO2e · ${Math.round(m.board*1000)} g corrugate${m.co2.wrap>.0005?` · wrap ${Math.round(m.co2.wrap*1000)} g`:""}`]
+      [`${r2(m.co2.total)} kg`,`CO2e · ${!multi&&isMailer(sel.box)?`${Math.round((m.mat||0)*1000)} g ${sel.box.kind==="poly_mailer"?"plastic film":"paper"}`:`${Math.round(m.board*1000)} g cardboard`}${m.co2.wrap>.0005?` · wrap ${Math.round(m.co2.wrap*1000)} g`:""}`]
     ].map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("");
     if(sel.bundle&&!$("rTag").innerHTML)$("rTag").innerHTML=`<span class="tag" style="background:#2f6f8f">Bundled</span>`;
+    if(!multi&&isMailer(sel.box))$("rTag").innerHTML+=` <span class="tag" style="background:var(--good)">No cardboard</span>`;
+    if(sel.outer)$("rTag").innerHTML+=` <span class="tag" style="background:var(--ink);color:var(--paper)">Double-boxed</span>`;
     $("multiTabs").innerHTML=multi?R.multi.map((x,i)=>`<button data-multi="${i}" class="${view.idx===i?"on":""}">Carton ${i+1}: ${esc(x.box.name)}</button>`).join(""):"";
   }
   draw();
   const fmtLen=v=>`${r1(toU(v))} ${uL()}`;
-  if(sel&&sel.pl){$("stepsWrap").hidden=false;$("steps").innerHTML=instructions(sel.box,sel.pl,sel.m,st.s,fmtLen,sel.bundle).map(t=>`<li>${esc(t)}</li>`).join("")}
+  if(sel&&sel.pl){$("stepsWrap").hidden=false;$("steps").innerHTML=instructions(sel.box,sel.pl,sel.m,st.s,fmtLen,sel.bundle,sel.outer).map(t=>`<li>${esc(t)}</li>`).join("")}
   else $("stepsWrap").hidden=true;
   // legend
   const used=new Set((shown?.pl||[]).map(p=>p.base));
@@ -689,18 +807,19 @@ function render(){
     +((shown?.pl||[]).some(p=>p.wrap&&p.wrap.startsWith("bubble"))?`<span><i style="background:#cfe9f3;border:1px solid #7fb3c8"></i>bubble wrap</span>`:"")
     +((shown?.pl||[]).some(p=>p.wrap==="paper")?`<span><i style="background:#ead9b8;border:1px solid #a98b5c"></i>paper wrap</span>`:"")
     +(shown?.bundle?`<span><i style="background:${shown.bundle.wrap==="paper"?"#ead9b8":"#cfe9f3"};border:1px dashed #2f6f8f"></i>bundle wrap</span>`:"")
-    +(st.s.cushion_cm>0&&shown?`<span><i style="background:#f3efe6;border:1px dashed #8b7a62"></i>cushion</span>`:"");
+    +((shown?.pl||[]).some(p=>p.clr>0)?`<span><i style="background:none;border:1px dashed var(--tape)"></i>clearance</span>`:"")
+    +(shown&&shown.cushion>0?`<span><i style="background:#f3efe6;border:1px dashed #8b7a62"></i>cushion</span>`:"");
   // savings
   const rec=multi?{m:sumM(R.multi.map(x=>x.m))}:best;
   if(cur&&rec){
     const d={cost:cur.m.cost.total-rec.m.cost.total,co2:cur.m.co2.total-rec.m.co2.total,board:cur.m.board-rec.m.board,voidL:cur.m.void_l-rec.m.void_l};
     const n=st.orders||0,pct=Math.round(100*d.cost/cur.m.cost.total);
-    const same=best&&best.box.name===cur.box.name;
+    const same=best&&best.box.name===cur.box.name&&!best.outer;
     $("saveBox").innerHTML=!cur.fits?`<div class="save bad"><div><strong>Your ${esc(cur.box.name)} can't hold this order.</strong> The recommendation above fits with ${r1(toU(st.s.padding_cm))} ${uL()} padding.</div></div>`
       :same?`<div class="save"><div><strong>Your ${esc(cur.box.name)} is already the best fit</strong> for this order.</div></div>`
-      :`<div class="save"><div><strong>Switching from ${esc(cur.box.name)} saves ${money(d.cost)} (${pct}%) per parcel</strong>, ${r2(d.co2)} kg CO2e, ${Math.round(d.board*1000)} g of board and ${r1(d.voidL)} L of void fill.</div>
+      :`<div class="save${d.cost<0?" bad":""}"><div><strong>Switching from ${esc(cur.box.name)} ${d.cost>=0?`saves ${money(d.cost)} (${pct}%)`:`costs ${money(-d.cost)} more`} per parcel</strong>${d.cost<0&&rec.outer?" because of the second box":""}, ${d.co2>=0?`saves ${r2(d.co2)}`:`adds ${r2(-d.co2)}`} kg CO2e, ${d.board>=0?`${Math.round(d.board*1000)} g less`:`${Math.round(-d.board*1000)} g more`} cardboard and ${r1(Math.abs(d.voidL))} L ${d.voidL>=0?"less":"more"} void fill.</div>
         <div class="year"><label>Orders like this per year <input id="orders" type="number" min="0" step="100" value="${n}" style="padding:6px;border:1px solid var(--line);border-radius:3px;background:transparent"></label>
-        <span>= <b>${money(d.cost*n)}</b> saved</span><span><b>${(d.co2*n/1000).toFixed(2)} t</b> CO2e</span><span><b>${Math.round(d.board*n).toLocaleString()} kg</b> board</span></div></div>`;
+        <span>= <b>${money(Math.abs(d.cost*n))}</b> ${d.cost>=0?"saved":"extra"}</span><span><b>${Math.abs(d.co2*n/1000).toFixed(2)} t</b> CO2e ${d.co2>=0?"saved":"added"}</span><span><b>${Math.abs(Math.round(d.board*n)).toLocaleString()} kg</b> cardboard ${d.board>=0?"saved":"added"}</span></div></div>`;
   }else $("saveBox").innerHTML=cur?"":`<p class="note">Pick the box you use today to see savings.</p>`;
   // alternatives
   const rows=R.cands.map((c,i)=>({c,i,kind:"alt"}));
@@ -709,15 +828,16 @@ function render(){
   if(cur&&cur.fits&&!R.cands.some(c=>c.box.name===cur.box.name))rows.push({c:cur,i:0,kind:"current"});
   $("alts").innerHTML=rows.length?rows.map(({c,i,kind})=>{
     const on=(view.kind===kind&&view.idx===i)||(view.kind==="best"&&kind==="alt"&&i===0);
-    const label=c.box.custom?`Custom ${dims(c.box)}`:c.box.name+(cur&&c.box.name===cur.box.name?" (today)":"");
+    const label=(c.box.custom?`Custom ${dims(c.box)}`:c.box.name+(cur&&c.box.name===cur.box.name&&kind!=="alt"?" (today)":cur&&c.box.name===cur.box.name&&!c.outer?" (today)":""))+(c.outer?` in ${c.outer.name}`:"");
     return`<button class="alt${on?" on":""}${kind==="alt"&&i===0?" best":""}" data-kind="${kind}" data-i="${i}"><span>${esc(label)}</span><span class="bar"><i style="width:${(100*c.m.cost.total/maxC).toFixed(1)}%"></i></span><span class="n">${money(c.m.cost.total)}</span><span class="f">${Math.round(c.m.fill_ratio*100)}%</span></button>`}).join("")
     :`<p class="note">No single carton fits${multi?"; the order is split across cartons above":""}.</p>`;
-  $("foot").textContent=`${R.bundleNote?R.bundleNote+" ":""}${R.flat.length} pieces, ${r1(R.iv/1000)} L, ${r2(toW(R.tw))} ${uW()} in total. Custom size priced at your catalog's average board cost plus 15%.`;
+  $("foot").textContent=`${R.doubleNote?R.doubleNote+" ":""}${R.bundleNote?R.bundleNote+" ":""}${R.flat.length} pieces, ${r1(R.iv/1000)} L, ${r2(toW(R.tw))} ${uW()} in total. Custom size priced at your catalog's average board cost plus 15%.`;
 }
+const fmtCm=v=>`${r1(toU(v))} ${uL()}`;
 const dims=b=>[b.l,b.w,b.h].sort((x,y)=>y-x).map(v=>r1(toU(v))).join("×")+" "+uL();
 function sumM(ms){
   const S=(f)=>ms.reduce((a,m)=>a+f(m),0);
-  return{fill_ratio:0,void_l:S(m=>m.void_l),bill:S(m=>m.bill),board:S(m=>m.board),dimApplies:ms.some(m=>m.dimApplies),
+  return{fill_ratio:0,void_l:S(m=>m.void_l),bill:S(m=>m.bill),board:S(m=>m.board),mat:S(m=>m.mat||0),dimApplies:ms.some(m=>m.dimApplies),
     cost:{box:S(m=>m.cost.box),fill:S(m=>m.cost.fill),wrap:S(m=>m.cost.wrap),ship:S(m=>m.cost.ship),total:S(m=>m.cost.total)},co2:{pack:S(m=>m.co2.pack),wrap:S(m=>m.co2.wrap),ship:S(m=>m.co2.ship),total:S(m=>m.co2.total)}};
 }
 
@@ -728,8 +848,9 @@ const pkey=n=>String(n||"").trim().toLowerCase().replace(/\s+/g," ");
 const pid=n=>pkey(n).replace(/[^a-z0-9_.~-]+/g,"-").replace(/^[-.]+|-+$/g,"").slice(0,120)||"item";
 function loadLocalLib(){try{const a=JSON.parse(localStorage.getItem(LKEY)||"[]");lib=new Map(a.filter(p=>p&&p.name).map(p=>[pkey(p.name),p]))}catch(e){lib=new Map()}}
 function saveLocalLib(){try{localStorage.setItem(LKEY,JSON.stringify([...lib.values()]))}catch(e){}}
-const same=(it,p)=>p&&["l","w","h","weight"].every(k=>Math.abs((+it[k]||0)-(+p[k]||0))<1e-6)&&!!it.up===!!p.up&&(it.wrap||"none")===(p.wrap||"none");
-const prodRec=it=>{const r={name:it.name.trim(),l:+it.l,w:+it.w,h:+it.h,weight:+it.weight,up:!!it.up,wrap:it.wrap||"none",updated:Date.now()};const sku=String(it.sku||"").trim();if(sku)r.sku=sku;return r};
+const same=(it,p)=>p&&["l","w","h","weight"].every(k=>Math.abs((+it[k]||0)-(+p[k]||0))<1e-6)&&!!it.up===!!p.up&&(it.wrap||"none")===(p.wrap||"none")
+  &&(it.shape||"rigid")===(p.shape||"rigid")&&(it.compress??null)===(p.compress??null);
+const prodRec=it=>{const r={name:it.name.trim(),l:+it.l,w:+it.w,h:+it.h,weight:+it.weight,up:!!it.up,wrap:it.wrap||"none",shape:it.shape||"rigid",updated:Date.now()};if(r.shape==="soft"&&it.compress!=null)r.compress=+it.compress;const sku=String(it.sku||"").trim();if(sku)r.sku=sku;return r};
 const findProd=q=>{const k=pkey(q);if(!k)return null;return lib.get(k)||[...lib.values()].find(p=>p.sku&&pkey(p.sku)===k)||null};
 function refreshSaveBtns(){
   document.querySelectorAll("[data-save]").forEach(b=>{const it=st.items[+b.dataset.save];if(!it)return;const p=lib.get(pkey(it.name));
@@ -745,7 +866,7 @@ function renderLib(){
   const q=pkey(libFilter),shownL=q?all.filter(p=>pkey(p.name).includes(q)||pkey(p.sku).includes(q)):all;
   const WS=wrapsOf(st.s);
   $("libList").innerHTML=!all.length?`<p class="note">No products yet. Add one with the form, or use <b>Save product</b> under an item in the optimizer.</p>`
-    :shownL.map(p=>{const k=pkey(p.name);return`<div class="prow${editKey===k?" editing":""}"><div><b>${esc(p.name)}</b><span>${p.sku?esc(p.sku)+" · ":""}${[p.l,p.w,p.h].map(v=>r1(toU(+v))).join("×")} ${uL()} · ${r2(toW(+p.weight))} ${uW()}${p.up?" · upright":""}${p.wrap&&p.wrap!=="none"&&WS[p.wrap]?" · "+WS[p.wrap].short:""}</span></div>
+    :shownL.map(p=>{const k=pkey(p.name);return`<div class="prow${editKey===k?" editing":""}"><div><b>${esc(p.name)}</b><span>${p.sku?esc(p.sku)+" · ":""}${[p.l,p.w,p.h].map(v=>r1(toU(+v))).join("×")} ${uL()} · ${r2(toW(+p.weight))} ${uW()}${p.shape&&p.shape!=="rigid"?" · "+p.shape:""}${p.up?" · upright":""}${p.wrap&&p.wrap!=="none"&&WS[p.wrap]?" · "+WS[p.wrap].short:""}</span></div>
       <div class="acts"><button type="button" class="mini" data-libadd="${esc(k)}">Add to order</button><button type="button" class="mini" data-libedit="${esc(k)}">Edit</button><button type="button" class="mini" data-libdel="${esc(k)}">${pendingDel===k?"Confirm delete":"Delete"}</button></div></div>`}).join("")||`<p class="note">No product matches.</p>`;
   refreshSaveBtns();
 }
@@ -771,7 +892,7 @@ async function deleteProduct(k){const p=lib.get(k);if(!p)return;lib.delete(k);pe
 function addFromLib(k){
   const p=lib.get(k);if(!p)return;
   const ex=st.items.find(i=>pkey(i.name)===k&&same(i,p));
-  if(ex)ex.qty+=1;else st.items.push({name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,qty:1,up:!!p.up,wrap:p.wrap||"none"});
+  if(ex)ex.qty+=1;else st.items.push({name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,qty:1,up:!!p.up,wrap:p.wrap||"none",shape:p.shape||"rigid",compress:p.compress??null});
   view={kind:"best",idx:0};renderItems();save();run();
 }
 loadLocalLib();renderLib();setAcct("","local","Products are saved in this browser");
@@ -807,8 +928,10 @@ $("items").addEventListener("input",e=>{
   const m=e.target.id.match(/^it-(\d+)-(\w+)$/);if(!m)return;
   const it=st.items[+m[1]],k=m[2],v=e.target;
   if(k==="name"){it.name=v.value;const p=findProd(v.value);
-    if(p&&!same(it,p)){Object.assign(it,{name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,up:!!p.up,wrap:p.wrap||"none"});
+    if(p&&!same(it,p)){Object.assign(it,{name:p.name,l:+p.l,w:+p.w,h:+p.h,weight:+p.weight,up:!!p.up,wrap:p.wrap||"none",shape:p.shape||"rigid",compress:p.compress??null});
       const i=+m[1];renderItems();const q=$(`it-${i}-qty`);if(q){q.focus();q.select()}view={kind:"best",idx:0};later();return}}
+  else if(k==="shape"){it.shape=v.value;const i=+m[1];renderItems();const f=$(`it-${i}-shape`);if(f)f.focus();view={kind:"best",idx:0};later();return}
+  else if(k==="compress"){const c=+v.value;if(!Number.isFinite(c))return;it.compress=Math.min(Math.max(c,0),60)/100}
   else if(k==="up")it.up=v.checked;else if(k==="qty")it.qty=Math.max(0,Math.round(+v.value||0));
   else if(k==="weight")it.weight=fromW(+v.value||0);else it[k]=fromU(+v.value||0);
   view={kind:"best",idx:0};refreshSaveBtns();later();
@@ -840,11 +963,15 @@ $("bundleOpts").onclick=e=>{const b=e.target.closest("[data-bw]");if(!b)return;s
 const PF=["name","sku","l","w","h","weight"];
 function renderPfWrap(){$("pf-wrap").innerHTML=[["none","No wrap"],["paper","Paper"],["bubble","Bubble"],["bubble2","Bubble ×2"]].map(([v,t])=>`<button type="button" role="radio" aria-checked="${pfWrap===v}" data-pfw="${v}" class="${pfWrap===v?"on":""}">${t}</button>`).join("")}
 function pfMsg(t,cls){const m=$("pfMsg");m.textContent=t;m.className="msg"+(cls?" "+cls:"")}
-function resetForm(){editKey="";pfWrap="none";PF.forEach(k=>{$("pf-"+k).value="";$("pf-"+k).removeAttribute("aria-invalid")});$("pf-up").checked=false;
+const SHAPE_HINT={rigid:"Packed as a solid block.",soft:"Can be pressed down to fill gaps, packed last, and can ship in a poly or padded mailer.",round:"Packed as its bounding block; empty space and filler use its true round volume.",fragile:"Always bubble-wrapped, kept clear of walls and other items, nothing stacked on top. Can go box-inside-a-box.",irregular:"Kept clear of walls and other items, nothing stacked on top."};
+function setPfShape(v,c){$("pf-shape").value=v;$("pf-cwrap").hidden=v!=="soft";$("pf-compress").value=c==null?"":Math.round(c*100);$("pf-compress").placeholder=String(Math.round(st.s.soft_compress*100));$("pf-shapehint").textContent=SHAPE_HINT[v]||""}
+$("pf-shape").innerHTML=[["rigid","Rigid"],["soft","Soft"],["round","Round"],["fragile","Fragile"],["irregular","Irregular"]].map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+$("pf-shape").onchange=e=>setPfShape(e.target.value,null);
+function resetForm(){editKey="";pfWrap="none";PF.forEach(k=>{$("pf-"+k).value="";$("pf-"+k).removeAttribute("aria-invalid")});$("pf-up").checked=false;setPfShape("rigid",null);
   $("pfTitle").textContent="Add a product";$("pfSave").textContent="Save product";$("pfCancel").hidden=true;renderPfWrap();renderLib()}
 function startEdit(k){const p=lib.get(k);if(!p)return;editKey=k;pendingDel="";
   $("pf-name").value=p.name;$("pf-sku").value=p.sku||"";["l","w","h"].forEach(d=>$("pf-"+d).value=r1(toU(+p[d])));$("pf-weight").value=r2(toW(+p.weight));
-  $("pf-up").checked=!!p.up;pfWrap=p.wrap||"none";renderPfWrap();PF.forEach(f=>$("pf-"+f).removeAttribute("aria-invalid"));
+  $("pf-up").checked=!!p.up;pfWrap=p.wrap||"none";renderPfWrap();setPfShape(p.shape||"rigid",p.compress??null);PF.forEach(f=>$("pf-"+f).removeAttribute("aria-invalid"));
   $("pfTitle").textContent=`Edit ${p.name}`;$("pfSave").textContent="Save changes";$("pfCancel").hidden=false;pfMsg("");renderLib();
   $("pfTitle").scrollIntoView({block:"nearest"});$("pf-name").focus()}
 $("pf-wrap").onclick=e=>{const b=e.target.closest("[data-pfw]");if(!b)return;pfWrap=b.dataset.pfw;renderPfWrap()};
@@ -863,7 +990,8 @@ $("pform").addEventListener("submit",async e=>{
   const sku=v("sku"),skuHit=sku&&[...lib.values()].find(p=>p.sku&&pkey(p.sku)===pkey(sku)&&pkey(p.name)!==k&&pkey(p.name)!==editKey);
   if(skuHit){$("pf-sku").setAttribute("aria-invalid",true);pfMsg(`SKU ${sku} is already used by ${skuHit.name}.`,"err");$("pf-sku").focus();return}
   delete $("pfSave").dataset.confirm;
-  const rec=prodRec({name,sku,l:fromU(nums.l),w:fromU(nums.w),h:fromU(nums.h),weight:fromW(nums.weight),up:$("pf-up").checked,wrap:pfWrap});
+  const shape=$("pf-shape").value,cv=$("pf-compress").value.trim(),compress=shape==="soft"&&cv!==""&&Number.isFinite(+cv)?Math.min(Math.max(+cv,0),60)/100:null;
+  const rec=prodRec({name,sku,l:fromU(nums.l),w:fromU(nums.w),h:fromU(nums.h),weight:fromW(nums.weight),up:$("pf-up").checked,wrap:pfWrap,shape,compress});
   const wasEdit=!!editKey,oldKey=editKey;
   if(wasEdit&&oldKey!==k){const old=lib.get(oldKey);lib.delete(oldKey);if(old)await persist(old,true)}
   lib.set(k,rec);await persist(rec,false);
@@ -877,23 +1005,28 @@ function route(){
   else{$("navProd").removeAttribute("aria-current");$("navOpt").setAttribute("aria-current","page");refreshSaveBtns();draw()}
 }
 window.addEventListener("hashchange",route);
-renderPfWrap();
-$("addItem").onclick=()=>{st.items.push({name:"New item",l:10,w:10,h:10,weight:.5,qty:1});renderItems();later();$(`it-${st.items.length-1}-name`).select()};
-$("preset").onchange=e=>{if(e.target.value==="")return;st.items=PRESETS[+e.target.value].map(o=>({...o}));if(+e.target.value===3)st.current="XXL";e.target.value="";view={kind:"best",idx:0};renderItems();renderBoxes();save();run()};
+renderPfWrap();setPfShape("rigid",null);
+$("addItem").onclick=()=>{st.items.push({name:"New item",l:10,w:10,h:10,weight:.5,qty:1,shape:"rigid",wrap:"none"});renderItems();later();$(`it-${st.items.length-1}-name`).select()};
+$("preset").onchange=e=>{if(e.target.value==="")return;st.items=PRESETS[+e.target.value].map(o=>({...o}));if(+e.target.value===3)st.current="XXL";if(+e.target.value===4)st.current="Large";if(+e.target.value===2)st.current="Medium";e.target.value="";view={kind:"best",idx:0};renderItems();renderBoxes();save();run()};
 $("boxes").addEventListener("input",e=>{
   const m=e.target.id.match(/^bx-(\d+)-(\w+)$/);if(!m)return;
   const b=st.boxes[+m[1]],k=m[2],v=e.target;
+  if(k==="kind"){b.kind=v.value;const d={poly_mailer:[.03,2.5],padded_mailer:[.06,1.1]}[v.value];if(d&&!(b.material_kg>0)){b.material_kg=d[0];b.material_co2=d[1]}later();return}
   if(k==="name"){if(st.current===b.name)st.current=v.value;b.name=v.value}else if(k==="cost")b.cost=+v.value||0;else if(k==="max_weight")b.max_weight=fromW(+v.value||0);else b[k]=fromU(+v.value||0);
   if(k==="name"){const c=$("current"),sv=st.current;c.innerHTML=`<option value="">— none —</option>`+st.boxes.map(x=>`<option${x.name===sv?" selected":""}>${esc(x.name)}</option>`).join("")}
   later();
 });
 $("boxes").addEventListener("click",e=>{const d=e.target.closest("[data-delbox]");if(!d)return;st.boxes.splice(+d.dataset.delbox,1);renderBoxes();later()});
-$("addBox").onclick=()=>{st.boxes.push({name:`Carton ${st.boxes.length+1}`,l:30,w:20,h:15,cost:.6,max_weight:15});renderBoxes();later()};
+$("addBox").onclick=()=>{st.boxes.push({name:`Carton ${st.boxes.length+1}`,l:30,w:20,h:15,cost:.6,max_weight:15,kind:"box"});renderBoxes();later()};
 $("resetBoxes").onclick=()=>{st.boxes=DEF_BOXES.map(b=>({...b}));renderBoxes();later()};
 $("current").onchange=e=>{st.current=e.target.value;later()};
 $("objective").onchange=e=>{st.s.objective=e.target.value;view={kind:"best",idx:0};later()};
 $("padding").oninput=e=>{st.s.padding_cm=fromU(+e.target.value||0);later()};
 $("cushion").oninput=e=>{st.s.cushion_cm=fromU(+e.target.value||0);later()};
+$("clearance").oninput=e=>{st.s.clearance_cm=fromU(Math.max(0,+e.target.value||0));renderItems();later()};
+$("softc").oninput=e=>{const v=+e.target.value;if(!Number.isFinite(v))return;st.s.soft_compress=Math.min(Math.max(v,0),60)/100;renderItems();later()};
+$("dbl").onchange=e=>{st.s.double_box=e.target.checked;view={kind:"best",idx:0};later()};
+$("dblgap").oninput=e=>{st.s.double_gap_cm=fromU(Math.max(0,+e.target.value||0));later()};
 for(const [id,w,k,len] of [["wp-paper-t","paper","t",1],["wp-paper-cost","paper","cost",0],["wp-bubble-t","bubble","t",1],["wp-bubble-cost","bubble","cost",0]])
   $(id).addEventListener("input",e=>{const v=+e.target.value;if(!Number.isFinite(v)||v<0)return;st.s.wraps={...st.s.wraps};st.s.wraps[w]={...(st.s.wraps[w]||{}),[k]:len?fromU(v):v};later()});
 for(const k of ["ship_base","ship_per_kg","dim_divisor","void_fill_per_litre","board_gsm","co2_per_kg_board","co2_per_kg_km","min_support","distance_km"])
@@ -908,7 +1041,7 @@ $("saveBox").addEventListener("input",e=>{if(e.target.id!=="orders")return;st.or
 
 renderItems();renderBoxes();renderSettings();renderWrapMode();run();route();
 document.querySelectorAll(".uW").forEach(x=>x.textContent=uW());
-window.__packopt={optimize,DEF,DEF_BOXES,PRESETS};
+window.__packopt={optimize,DEF,DEF_BOXES,PRESETS,instructions};
 }
 </script>
 </body>

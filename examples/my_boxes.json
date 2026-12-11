@@ -1,19 +1,54 @@
 [
   {
-    "name": "XS mailer",
+    "name": "Poly mailer S",
+    "l": 25,
+    "w": 35,
+    "h": 5,
+    "cost": 0.12,
+    "max_weight": 2,
+    "kind": "poly_mailer",
+    "material_kg": 0.018,
+    "material_co2": 2.5
+  },
+  {
+    "name": "Poly mailer L",
+    "l": 40,
+    "w": 50,
+    "h": 8,
+    "cost": 0.2,
+    "max_weight": 4,
+    "kind": "poly_mailer",
+    "material_kg": 0.035,
+    "material_co2": 2.5
+  },
+  {
+    "name": "Padded mailer",
+    "l": 22,
+    "w": 32,
+    "h": 4,
+    "cost": 0.45,
+    "max_weight": 2,
+    "kind": "padded_mailer",
+    "material_kg": 0.06,
+    "material_co2": 1.1
+  },
+  {
+    "name": "XS mailer box",
     "l": 15,
     "w": 10,
     "h": 5,
     "cost": 0.25,
-    "max_weight": 2
+    "max_weight": 2,
+    "kind": "box"
   },
   {
-    "name": "S mailer",
+    "name": "S mailer box",
     "l": 22,
     "w": 16,
     "h": 6,
     "cost": 0.32,
-    "max_weight": 3
+    "max_weight": 3,
+    "kind": "box"
   },
   {
     "name": "Book box",
@@ -21,7 +56,8 @@
     "w": 23,
     "h": 8,
     "cost": 0.45,
-    "max_weight": 5
+    "max_weight": 5,
+    "kind": "box"
   },
   {
     "name": "Small cube",
@@ -29,7 +65,8 @@
     "w": 20,
     "h": 20,
     "cost": 0.55,
-    "max_weight": 10
+    "max_weight": 10,
+    "kind": "box"
   },
   {
     "name": "Shoe box",
@@ -37,7 +74,8 @@
     "w": 25,
     "h": 13,
     "cost": 0.6,
-    "max_weight": 10
+    "max_weight": 10,
+    "kind": "box"
   },
   {
     "name": "Medium flat",
@@ -45,7 +83,8 @@
     "w": 30,
     "h": 10,
     "cost": 0.65,
-    "max_weight": 12
+    "max_weight": 12,
+    "kind": "box"
   },
   {
     "name": "Medium",
@@ -53,7 +92,8 @@
     "w": 30,
     "h": 20,
     "cost": 0.85,
-    "max_weight": 18
+    "max_weight": 18,
+    "kind": "box"
   },
   {
     "name": "Medium tall",
@@ -61,7 +101,8 @@
     "w": 30,
     "h": 40,
     "cost": 0.95,
-    "max_weight": 18
+    "max_weight": 18,
+    "kind": "box"
   },
   {
     "name": "Large",
@@ -69,7 +110,8 @@
     "w": 40,
     "h": 30,
     "cost": 1.25,
-    "max_weight": 25
+    "max_weight": 25,
+    "kind": "box"
   },
   {
     "name": "Large cube",
@@ -77,7 +119,8 @@
     "w": 45,
     "h": 45,
     "cost": 1.45,
-    "max_weight": 25
+    "max_weight": 25,
+    "kind": "box"
   },
   {
     "name": "XL",
@@ -85,7 +128,8 @@
     "w": 40,
     "h": 40,
     "cost": 1.65,
-    "max_weight": 30
+    "max_weight": 30,
+    "kind": "box"
   },
   {
     "name": "XXL",
@@ -93,6 +137,7 @@
     "w": 60,
     "h": 50,
     "cost": 2.4,
-    "max_weight": 30
+    "max_weight": 30,
+    "kind": "box"
   }
 ]

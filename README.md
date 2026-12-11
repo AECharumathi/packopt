@@ -11,6 +11,8 @@ or the lowest **CO2e**, plus a right-sized custom-box suggestion.
 |---|---|
 | Search | Every box's cost and CO2e is known before packing, so boxes are tried best-score first after a quick size check, and the search stops once the best 5 that fit are found |
 | Fit | 3D extreme-point packing (corners plus points slid back into gaps behind and below items), all 6 rotations (or upright-only with `this_side_up`), ≥60% base support, a side gap (`padding_cm`) and a top/bottom cushion (`cushion_cm`) |
+| Shape | Per item: `rigid`, `soft`, `round`, `fragile`, `irregular` (see below) |
+| Mailers | Poly mailers (soft items only) and padded mailers (soft and rigid items): no cardboard, no void fill, billed at their filled height |
 | Wrap | Per item: `none`, `paper`, `bubble`, `bubble2`. The wrap thickness is added to every side before packing, and its sheet area, cost, weight and CO2e are counted |
 | Box cost | Unit cost from your catalog |
 | Void fill | Empty litres × fill cost per litre |
@@ -22,6 +24,25 @@ or the lowest **CO2e**, plus a right-sized custom-box suggestion.
 | Custom box | Tightest packing + padding, priced from your catalog's average board cost (+15%) |
 
 If nothing in the catalog fits, it splits the order across several boxes.
+
+### Item shapes
+
+Every item is still packed as a block (its length × width × height), and its shape
+changes how that block is treated:
+
+| Shape | Examples | Rules |
+|---|---|---|
+| `rigid` (default) | boxes, books, electronics | packed as a solid block |
+| `soft` | clothing, textiles | can be pressed down by `compress` (default 30%, max 60%) of its height; packed last so it fills gaps; makes poly and padded mailers eligible |
+| `round` | bottles, jars, tubes | packed as its bounding block, but fill % and void fill use the true round volume (π/4) |
+| `fragile` | pottery, glass | always at least one layer of bubble wrap; `clearance_cm` (default 2.5 cm) kept around it, on top of the side gap and wrap; nothing may rest on it; optional box-inside-a-box |
+| `irregular` | statues, odd shapes | `clearance_cm` kept around it and nothing may rest on it; no wrap forced |
+
+**Box inside a box** (`double_box: true`): for orders with a fragile item, the inner box
+is placed in the cheapest catalog box that leaves `double_gap_cm` (default 5 cm) all
+round. Cost and CO2e include both boxes, the extra void fill and shipping on the outer
+box. If no catalog box can hold an inner box that fits, the order ships single-boxed and
+the result carries a `double_box_note`.
 All assumptions are in `DEFAULT_SETTINGS` in `packopt/engine.py` — replace them with
 your carrier rates and supplier prices.
 
@@ -53,8 +74,8 @@ Claude Code: `claude mcp add packopt -- packopt-mcp`
 - `optimize_packaging(items, boxes?, current_box?, objective?, padding_cm?, distance_km?, settings?)`
 - `compare_box(items, box_name)` — does it fit, and what would switching save?
 - `batch_audit(orders)` — savings across many orders, for a sustainability report
-- `save_product(name, l, w, h, weight, this_side_up?, wrap?, sku?)`, `list_products()`, `delete_product(name)`
-- `get_box_catalog()`, `get_wrap_types()`, `get_default_settings()`
+- `save_product(name, l, w, h, weight, this_side_up?, wrap?, shape?, compress?, sku?)`, `list_products()`, `delete_product(name)`
+- `get_box_catalog()`, `get_shape_types()`, `get_wrap_types()`, `get_default_settings()`
 
 ### Saved products
 
@@ -113,7 +134,7 @@ node tests/web_engine.test.mjs        # the web app's engine against the same or
 ```
 
 The Python engine and the web app's JavaScript engine are two copies of the same
-algorithm. `tests/golden/cases.json` holds 63 orders with the expected box, costs and
+algorithm. `tests/golden/cases.json` holds 76 orders with the expected box, costs and
 exact item positions; both engines must reproduce them. GitHub Actions runs both on
 every push. After an intentional change to packing or pricing, regenerate with
 `python tests/golden/generate.py`, review the diff and commit it.
@@ -121,8 +142,8 @@ every push. After an intentional change to packing or pricing, regenerate with
 ### How the packer searches
 
 1. Pieces are tried in three fixed orders (largest volume, longest side, largest face).
-2. For orders of up to 40 pieces, if none of those fit, six more seeded shuffled orders
-   are tried. The seed sequence is identical in both engines, so results stay the same.
+2. For orders of up to 40 pieces, if none of those fit, the same three orders are retried
+   preferring the other rotation when two are equally good, then six seeded shuffled orders. The seed sequence is identical in both engines, so results stay the same.
 3. Each piece goes to the spot and rotation that keeps the packed block smallest, then
    lowest and flattest. Spots that cannot beat the current best skip the collision checks.
 
