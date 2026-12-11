@@ -184,19 +184,60 @@ _ORDERS = [
 ]
 
 
+RESTART_MAX_PIECES = 40   # extra shuffled attempts only for orders this small
+RESTARTS = 6
+
+
+def _rand(seed: int):
+    """Park–Miller generator: identical sequence in Python and in the web app."""
+    while True:
+        seed = seed * 16807 % 2147483647
+        yield seed / 2147483647
+
+
+def _orderings(items: list[Item], restarts: bool = True):
+    for key in _ORDERS:
+        yield sorted(items, key=key, reverse=True)
+    if restarts and len(items) <= RESTART_MAX_PIECES:
+        for k in range(RESTARTS):
+            rnd = _rand(1234 + 7919 * k)
+            keys = [i.volume * (0.7 + 0.6 * next(rnd)) for i in items]
+            idx = sorted(range(len(items)), key=lambda j: keys[j], reverse=True)
+            yield [items[j] for j in idx]
+
+
 def pack_into(box: Box, items: list[Item], padding: float, min_support: float,
               allow_partial: bool = False):
-    """Try several item orderings; keep the result that places the most volume."""
+    """Try several item orderings; keep the result that places the most volume.
+
+    Three fixed orderings first; for small orders, a few seeded random
+    orderings follow when none of those fitted everything.
+    """
     best = None
-    for key in _ORDERS:
-        ordered = sorted(items, key=key, reverse=True)
+    for ordered in _orderings(items, restarts=not allow_partial):
         res = _pack_once(box, ordered, padding, min_support, allow_partial)
-        packed_vol = sum(p.l * p.w * p.h for p in res[0])
         if not res[1]:
             return res
+        packed_vol = sum(p.l * p.w * p.h for p in res[0])
         if best is None or packed_vol > best[0]:
             best = (packed_vol, res)
     return best[1]
+
+
+def _project(raw, pt, axis):
+    """Slide a point toward the origin along one axis until it meets an item or wall."""
+    a, b, c = (axis + 1) % 3, (axis + 2) % 3, axis
+    lim = 0.0
+    for r in raw:
+        lo, size = r[:3], r[3:]
+        if (lo[a] - EPS <= pt[a] < lo[a] + size[a] - EPS and
+                lo[b] - EPS <= pt[b] < lo[b] + size[b] - EPS):
+            face = lo[c] + size[c]
+            if face <= pt[c] + EPS and face > lim:
+                lim = face
+    q = list(pt)
+    q[c] = lim
+    return tuple(q)
 
 
 def _pack_once(box: Box, items: list[Item], padding: float, min_support: float,
@@ -222,18 +263,25 @@ def _pack_once(box: Box, items: list[Item], padding: float, min_support: float,
     for idx, it in enumerate(items):
         best = None
         if weight + it.weight <= box.max_weight + EPS:
+            orients = _orientations(it)
+            mn = min(orients[0])
             for (px, py, pz) in points:
-                for (l, w, h) in _orientations(it):
+                if px + mn > L + EPS or py + mn > W + EPS or pz + mn > H + EPS:
+                    continue
+                # Nothing placed reaches past (bx, by, bz): no collision possible there.
+                clear = px >= bx - EPS or py >= by - EPS or pz >= bz - EPS
+                for (l, w, h) in orients:
                     if px + l > L + EPS or py + w > W + EPS or pz + h > H + EPS:
-                        continue
-                    if any(_overlap(r, px, py, pz, l, w, h) for r in raw):
-                        continue
-                    if _support_ratio(raw, px, py, pz, l, w) < min_support:
                         continue
                     nb = max(bx, px + l) * max(by, py + w) * max(bz, pz + h)
                     score = (nb, pz + h, pz, py, px)   # tie-break: keep it low and flat
-                    if best is None or score < best[0]:
-                        best = (score, px, py, pz, l, w, h)
+                    if best is not None and not score < best[0]:
+                        continue                       # cannot win: skip the costly checks
+                    if not clear and any(_overlap(r, px, py, pz, l, w, h) for r in raw):
+                        continue
+                    if _support_ratio(raw, px, py, pz, l, w) < min_support:
+                        continue
+                    best = (score, px, py, pz, l, w, h)
         if best is None:
             unplaced.append(it)
             if not allow_partial:
@@ -247,16 +295,27 @@ def _pack_once(box: Box, items: list[Item], padding: float, min_support: float,
         weight += it.weight
         bx, by, bz = max(bx, x + l), max(by, y + w), max(bz, z + h)
         points.remove((x, y, z))
-        points += [(x + l, y, z), (x, y + w, z), (x, y, z + h)]
-        points = sorted({pt for pt in points if not any(_inside(r, *pt) for r in raw)},
-                        key=lambda p: (p[2], p[1], p[0]))
+        new = (x, y, z, l, w, h)
+        points = [pt for pt in points if not _inside(new, *pt)]
+        fresh = []
+        # Extreme points: the three corners of the new item, plus each corner
+        # slid back along the other two axes so gaps behind/below are found.
+        for corner, axes in (((x + l, y, z), (1, 2)), ((x, y + w, z), (0, 2)),
+                             ((x, y, z + h), (0, 1))):
+            fresh.append(corner)
+            for ax in axes:
+                fresh.append(_project(raw, corner, ax))
+        points += [pt for pt in fresh if not any(_inside(r, *pt) for r in raw)]
+        points = sorted(set(points), key=lambda p: (p[2], p[1], p[0]))
     return out, unplaced, weight
 
 
 # --------------------------------------------------------------------------- #
 # Cost & sustainability model
 # --------------------------------------------------------------------------- #
-def evaluate(pb: PackedBox, items_volume: float, s: dict) -> dict:
+def evaluate(pb: PackedBox, items_volume: float, s: dict, wrap: tuple | None = None) -> dict:
+    """Cost and CO2e of a box. Everything here depends only on the box and the
+    items' totals, so it can be computed before packing (pass wrap totals)."""
     b = pb.box
     t = s["wall_thickness_cm"]
     oL, oW, oH = b.l + 2 * t, b.w + 2 * t, b.h + 2 * t
@@ -273,8 +332,9 @@ def evaluate(pb: PackedBox, items_volume: float, s: dict) -> dict:
     ship_cost = s["ship_base"] + s["ship_per_kg"] * billable
     co2_board = board_kg * s["co2_per_kg_board"]
     co2_ship = billable * s["distance_km"] * s["co2_per_kg_km"]
-    wrap_cost = sum(p.wrap_cost for p in pb.placements)
-    wrap_co2 = sum(p.wrap_co2 for p in pb.placements)
+    if wrap is None:
+        wrap = (sum(p.wrap_cost for p in pb.placements), sum(p.wrap_co2 for p in pb.placements))
+    wrap_cost, wrap_co2 = wrap
 
     return {
         "box": b.name,
@@ -300,16 +360,31 @@ def evaluate(pb: PackedBox, items_volume: float, s: dict) -> dict:
             "transport": round(co2_ship, 3),
             "total": round(co2_board + wrap_co2 + co2_ship, 3),
         },
+        "_raw": (box_cost + fill_cost + wrap_cost + ship_cost, co2_board + wrap_co2 + co2_ship),
     }
 
 
-def _objective(m: dict, s: dict, ref: dict | None = None) -> float:
+def _objective(m: dict, s: dict, ref: tuple | None = None) -> float:
+    """Score to minimise. ref = (lowest cost, lowest CO2e) among the candidate
+    boxes, so "balanced" weighs both relative to the best achievable."""
+    cost, co2 = m["_raw"]
     if s["objective"] == "co2":
-        return m["co2_kg"]["total"]
+        return co2
     if s["objective"] == "balanced" and ref:
-        return (m["cost"]["total"] / max(ref["cost"]["total"], EPS) +
-                m["co2_kg"]["total"] / max(ref["co2_kg"]["total"], EPS))
-    return m["cost"]["total"]
+        return cost / max(ref[0], EPS) + co2 / max(ref[1], EPS)
+    return cost
+
+
+def _dims_fit(b: Box, items: list[Item], pads: tuple) -> bool:
+    """Quick check that every piece fits the box's usable space in some allowed rotation."""
+    ps, pt = pads
+    L, W, H = b.l - 2 * ps, b.w - 2 * ps, b.h - 2 * pt
+    return all(any(l <= L + EPS and w <= W + EPS and h <= H + EPS
+                   for (l, w, h) in _orientations(i)) for i in items)
+
+
+def _clean(m: dict) -> dict:
+    return {k: v for k, v in m.items() if not k.startswith("_")}
 
 
 def _sum_metrics(ms: list[dict]) -> dict:
@@ -548,16 +623,27 @@ def optimize(items, boxes=None, settings: dict | None = None,
         return pb
 
     # ---- single-box candidates ------------------------------------------- #
-    candidates = []
+    # Cost and CO2e of every box are known before packing, so boxes are tried
+    # best-score first and the search stops once top_n boxes have fitted.
+    wrap_tot = (sum(i.wrap_cost for i in flat), sum(i.wrap_co2 for i in flat))
+    pre = []
     for b in boxes:
-        if b.volume < items_vol or total_w > b.max_weight:
+        if b.volume < items_vol or total_w > b.max_weight or not _dims_fit(b, flat, pads):
             continue
+        pre.append((b, evaluate(PackedBox(b, [], total_w), items_vol, s, wrap_tot)))
+    ref = (min(m["_raw"][0] for _, m in pre), min(m["_raw"][1] for _, m in pre)) if pre else None
+    pre.sort(key=lambda bm: _objective(bm[1], s, ref))
+    candidates, attempts = [], 0
+    for b, m in pre:
+        attempts += 1
         placed, unplaced, wt = pack_into(b, flat, pads, s["min_support"])
         if unplaced:
             continue
         pb = PackedBox(b, placed, wt)
-        pb.metrics = evaluate(pb, items_vol, s)
+        pb.metrics = m
         candidates.append(finish(pb))
+        if len(candidates) >= top_n:
+            break
 
     # ---- right-sized custom box ------------------------------------------ #
     big = Box("probe", 1000, 1000, 1000, 0, 1e9)
@@ -578,13 +664,11 @@ def optimize(items, boxes=None, settings: dict | None = None,
         custom.metrics = evaluate(custom, items_vol, s)
         finish(custom)
 
-    ref = candidates[0].metrics if candidates else (custom.metrics if custom else None)
-    candidates.sort(key=lambda pb: _objective(pb.metrics, s, ref))
-
     result: dict = {
         "settings": s,
         "summary": {"items": len(pieces), "items_volume_l": round(items_vol / 1000, 2),
                     "items_weight_kg": round(total_w, 2)},
+        "search": {"boxes_possible": len(pre), "boxes_packed": attempts},
     }
     if binfo:
         result["summary"]["bundle_cm"] = [round(v + 2 * binfo["wrap_cm"], 1)
@@ -594,7 +678,7 @@ def optimize(items, boxes=None, settings: dict | None = None,
         best = candidates[0]
         result["recommendation"] = _pb_out(best)
         result["recommendation"]["instructions"] = packing_instructions(best, s)
-        result["alternatives"] = [c.metrics for c in candidates[1:top_n]]
+        result["alternatives"] = [_clean(c.metrics) for c in candidates[1:top_n]]
     else:
         result["recommendation"] = None
         if binfo:
@@ -613,9 +697,13 @@ def optimize(items, boxes=None, settings: dict | None = None,
         if cur is None:
             result["current_box_note"] = f"'{current_box}' not in catalog"
         else:
-            placed, unplaced, wt = pack_into(cur, flat, pads, s["min_support"])
-            cm = evaluate(PackedBox(cur, placed, wt), items_vol, s)
-            cm["fits"] = not unplaced
+            fits = (cur.volume >= items_vol and total_w <= cur.max_weight
+                    and _dims_fit(cur, flat, pads))
+            if fits:
+                hit = next((c for c in candidates if c.box is cur), None)
+                fits = bool(hit) or not pack_into(cur, flat, pads, s["min_support"])[1]
+            cm = _clean(evaluate(PackedBox(cur, [], total_w), items_vol, s, wrap_tot))
+            cm["fits"] = fits
             result["current_box"] = cm
             rec = result.get("recommendation")
             if rec:
@@ -631,7 +719,7 @@ def optimize(items, boxes=None, settings: dict | None = None,
 
 
 def _pb_out(pb: PackedBox) -> dict:
-    return {"metrics": pb.metrics, "bundle": pb.bundle,
+    return {"metrics": _clean(pb.metrics), "bundle": pb.bundle,
             "placements": [{k: (list(v) if isinstance(v, tuple) else v)
                             for k, v in asdict(p).items()} for p in pb.placements]}
 
